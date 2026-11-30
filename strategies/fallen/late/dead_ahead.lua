@@ -20,10 +20,8 @@ TDS:GameInfo("Dead Ahead", {
     "Fog"
 })
 
-TDS:VoteSkip(1,10)
-TDS:VoteSkip(13,30)
-TDS:VoteSkip(32,34)
-TDS:VoteSkip(37,38)
+TDS:VoteSkip(1,28)
+TDS:VoteSkip(33,35)
 TDS:Mercenary(80, 1)
 
 TDS:Place("Trapper", -0.9617843627929688, 0.9999929666519165, -7.3185577392578125)

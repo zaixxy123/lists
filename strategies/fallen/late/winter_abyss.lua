@@ -20,10 +20,8 @@ TDS:GameInfo("Winter Abyss", {
     "Fog"
 })
 
-TDS:VoteSkip(1,10)
-TDS:VoteSkip(13,30)
-TDS:VoteSkip(32,34)
-TDS:VoteSkip(37,38)
+TDS:VoteSkip(1,28)
+TDS:VoteSkip(33,35)
 TDS:Mercenary(140, 1)
 
 TDS:Place("Trapper", -10.662050247192383, 0.993530809879303, 39.83293914794922)
