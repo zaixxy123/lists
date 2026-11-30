@@ -16,14 +16,12 @@ return {
     },
     Priority = {
         "Lay By",
-        "Dead Ahead",
         "The Heights",
         "Retro The Heights",
         "Forgetten Docks",
         "Winter Abyss"
     },
     Maps = {
-        ["Dead Ahead"] = "strategies/fallen/late/dead_ahead.lua",
         ["Lay By"] = "strategies/fallen/late/lay_by.lua",
         ["Winter Abyss"] = "strategies/fallen/late/winter_abyss.lua",
         ["The Heights"] = "strategies/fallen/late/the_heights.lua",
