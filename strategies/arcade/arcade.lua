@@ -214,18 +214,6 @@ function Arcade.Start(mode, TDS)
     local config = Modes[mode]
     if not config or Running or MatchQueued then return false end
 
-    -- The normal Pizza Party strategy is kept in a separate file. Do not queue
-    -- a match while that file is missing or inaccessible.
-    if mode == "Pizza Party" then
-        local ok, source = pcall(function()
-            return game:HttpGet(ROOT .. config.Strategy .. "?cache=" .. tostring(os.time()))
-        end)
-        if not ok or type(source) ~= "string" or source == "" then
-            warn("[AUTO ARCADE] Normal Pizza Party strategy is unavailable:", source)
-            return false
-        end
-    end
-
     if game.PlaceId == LOBBY_PLACE_ID then
         if not PrepareLobby(mode) then return false end
         local queued = Queue(mode)
