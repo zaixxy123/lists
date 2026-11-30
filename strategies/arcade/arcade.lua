@@ -13,6 +13,7 @@ local Modes = {
         MatchmakingMode = "halloween",
         Strategy = "pizzaparty1.lua",
         -- Normal Pizza Party uses the player's existing lobby loadout.
+        Requirements = {"Trapper", "Minigunner", "Ranger", "Rocketeer", "DJ Booth"},
     },
     ["Lost Souls"] = {
         MatchmakingMode = "halloween",
