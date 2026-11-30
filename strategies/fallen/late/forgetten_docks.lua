@@ -91,4 +91,4 @@ TDS:UpgradeTimes(11, 2)
 TDS:SetOption(11, "Track", "Red")
 TDS:UpgradeTimes(11, 3)
 
-TDS:Ability(7, "Hologram Tower", {towerPosition = Vector3.new(14.417430877685547, 1.0249861478805542, -0.33910560607910156), towerToClone = 2}, true)
+TDS:Ability(7, "Hologram Tower", {towerPosition = Vector3.new(14.417430877685547, 1.0249861478805542, -0.33910560607910156), towerToClone = 6}, true)
