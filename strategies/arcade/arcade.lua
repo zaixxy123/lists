@@ -11,8 +11,13 @@ local ROOT = "https://raw.githubusercontent.com/zaixxy123/lists/refs/heads/main/
 local Modes = {
     ["Pizza Party"] = {
         MatchmakingMode = "halloween",
+        Strategy = "pizzaparty1.lua",
+        -- Normal Pizza Party uses the player's existing lobby loadout.
+    },
+    ["Lost Souls"] = {
+        MatchmakingMode = "halloween",
         Strategy = "pizza_party.lua",
-        -- The special lobby loadout is intentionally different from the match strategy.
+        -- The four-tower lobby loadout activates the secret Lost Souls mode.
         LobbyLoadout = {"Scout", "Commander", "Shotgunner", "Minigunner"},
         Requirements = {"Scout", "Commander", "Shotgunner", "Minigunner", "Trapper", "Tesla", "Gatling Gun", "Turret", "Mercenary Base"},
     },
@@ -81,7 +86,7 @@ local function PrepareLobby(mode)
     local config = Modes[mode]
     if not config then return false end
 
-    -- Badlands has no requested lobby loadout; queue it without touching equipped towers.
+    -- For modes without a lobby loadout, preserve the player's equipped towers.
     if type(config.LobbyLoadout) ~= "table" or #config.LobbyLoadout == 0 then
         return true
     end
@@ -207,6 +212,18 @@ end
 function Arcade.Start(mode, TDS)
     local config = Modes[mode]
     if not config or Running or MatchQueued then return false end
+
+    -- The normal Pizza Party strategy is kept in a separate file. Do not queue
+    -- a match while that file is missing or inaccessible.
+    if mode == "Pizza Party" then
+        local ok, source = pcall(function()
+            return game:HttpGet(ROOT .. config.Strategy .. "?cache=" .. tostring(os.time()))
+        end)
+        if not ok or type(source) ~= "string" or source == "" then
+            warn("[AUTO ARCADE] Normal Pizza Party strategy is unavailable:", source)
+            return false
+        end
+    end
 
     if game.PlaceId == LOBBY_PLACE_ID then
         if not PrepareLobby(mode) then return false end
