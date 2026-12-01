@@ -439,7 +439,7 @@ return function(ctx)
         if data ~= nil and (type(data) ~= "table" or next(data) ~= nil) then
             table.insert(args, serialize_value(data))
         end
-        if name == "Hologram Tower" then
+        if name == "Hologram Tower" or name == "Shock Barrier" then
             table.insert(args, "true")
         end
         return "TDS:Ability(" .. table.concat(args, ", ") .. ")"
