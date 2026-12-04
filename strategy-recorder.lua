@@ -658,6 +658,75 @@ return function(ctx)
         end
     end
 
+    local function read_match_settings()
+        local settings = {}
+        local state = replicated_storage:FindFirstChild("State")
+        local difficulty = state and state:FindFirstChild("Difficulty")
+        local map = state and state:FindFirstChild("Map")
+        local mode = state and state:FindFirstChild("Mode")
+        if map and type(map.Value) == "string" and map.Value:find("%S") and map.Value ~= "Unknown" then
+            settings.map = map.Value
+        end
+        if difficulty and type(difficulty.Value) == "string" and difficulty.Value:find("%S") then
+            settings.mode = difficulty.Value
+        end
+        if mode and mode.Value == "Hardcore" and settings.mode then
+            settings.mode = settings.mode == "Hard" and "Voidcore" or "Hardcore"
+        elseif mode and mode.Value == "DuckEvent" then
+            if settings.mode == "Easy" then
+                settings.mode = "DuckyEasy"
+            elseif settings.mode == "Hard" then
+                settings.mode = "DuckyHard"
+            end
+        end
+        settings.omitGameInfo = settings.mode == "Trial" or (mode and (mode.Value == "Special" or mode.Value == "DuckEvent"))
+
+        local replicators = replicated_storage:FindFirstChild("StateReplicators")
+        if not replicators then return settings end
+
+        local game_state_replicator = replicators:FindFirstChild("GameStateReplicator")
+        settings.started = game_state_replicator and game_state_replicator:GetAttribute("GameStarted") == true
+        for _, replicator in ipairs(replicators:GetChildren()) do
+            if replicator.Name == "PlayerReplicator" and replicator:GetAttribute("UserId") == local_player.UserId then
+                local equipped = replicator:GetAttribute("EquippedTowers")
+                if type(equipped) == "string" then
+                    local ok, loadout = pcall(http_service.JSONDecode, http_service, equipped:match("%[.*%]"))
+                    if ok and type(loadout) == "table" then
+                        settings.loadout = loadout
+                    end
+                end
+            elseif replicator.Name == "ModifierReplicator" then
+                local votes = replicator:GetAttribute("Votes")
+                if type(votes) == "string" then
+                    local ok, decoded = pcall(http_service.JSONDecode, http_service, votes:match("{.*}"))
+                    if ok and type(decoded) == "table" then
+                        local modifiers = {}
+                        for name, vote in pairs(decoded) do
+                            if type(name) == "string" and vote ~= false and (type(vote) ~= "number" or vote > 0) then
+                                local key = name:match("^[%a_][%w_]*$") and name or string.format("[%q]", name)
+                                table.insert(modifiers, key .. " = true")
+                            end
+                        end
+                        table.sort(modifiers)
+                        settings.modifiers = table.concat(modifiers, ", ")
+                    end
+                end
+            end
+        end
+        return settings
+    end
+
+    local function format_match_header(settings)
+        local loadout = settings.loadout or {}
+        local header = string.format("TDS:Loadout(%q, %q, %q, %q, %q)\nTDS:Mode(%q)\n",
+            loadout[1] or "None", loadout[2] or "None", loadout[3] or "None",
+            loadout[4] or "None", loadout[5] or "None", settings.mode or "Unknown")
+        if settings.map and not settings.omitGameInfo then
+            header ..= string.format("TDS:GameInfo(%q, {%s})\n", settings.map, settings.modifiers or "")
+        end
+        return header .. "\n", settings.omitGameInfo or settings.map ~= nil
+    end
+
     do
         local logPanel = RecorderTab:Label({Title = "Recorder log"})
         local element = logPanel.Instance
@@ -719,6 +788,7 @@ return function(ctx)
             MaxLength = 80,
         })
 
+        local get_recording_header
         RecorderTab:Button({
             Title = "START",
             Desc = "",
@@ -758,104 +828,58 @@ return function(ctx)
 
                 Recorder:Log("Recorder started")
 
-                local current_mode = "Unknown"
-                local current_map = "Unknown"
-                local skip_game_info = false
-                
-                local state_folder = replicated_storage:FindFirstChild("State")
-                if state_folder then
-                    current_mode = state_folder.Difficulty.Value
-                    current_map = state_folder.Map.Value
-                    local mode_obj = state_folder:FindFirstChild("Mode")
-                    if mode_obj then
-                        if mode_obj.Value == "Hardcore" then
-                            if current_mode == "Hard" then
-                                current_mode = "Voidcore"
-                            else
-                                current_mode = "Hardcore"
-                            end
-                        elseif mode_obj.Value == "DuckEvent" then
-                            if current_mode == "Easy" then
-                                current_mode = "DuckyEasy"
-                            elseif current_mode == "Hard" then
-                                current_mode = "DuckyHard"
-                            end
-                        end
-                    end
-                    if current_mode == "Trial" or (mode_obj and (mode_obj.Value == "Special" or mode_obj.Value == "DuckEvent")) then
-                        skip_game_info = true
-                    end
-                end
-
-                local tower1, tower2, tower3, tower4, tower5 = "None", "None", "None", "None", "None"
-                local current_modifiers = "" 
-                local state_replicators = replicated_storage:FindFirstChild("StateReplicators")
-
-                if state_replicators then
-                    for _, folder in ipairs(state_replicators:GetChildren()) do
-                        if folder.Name == "PlayerReplicator" and folder:GetAttribute("UserId") == local_player.UserId then
-                            local equipped = folder:GetAttribute("EquippedTowers")
-                            if type(equipped) == "string" then
-                                local cleaned_json = equipped:match("%[.*%]") 
-                                
-                                local success, tower_table = pcall(function()
-                                    return http_service:JSONDecode(cleaned_json)
-                                end)
-
-                                if success and type(tower_table) == "table" then
-                                    tower1 = tower_table[1] or "None"
-                                    tower2 = tower_table[2] or "None"
-                                    tower3 = tower_table[3] or "None"
-                                    tower4 = tower_table[4] or "None"
-                                    tower5 = tower_table[5] or "None"
-                                end
-                            end
-                        end
-
-                        if folder.Name == "ModifierReplicator" then
-                            local raw_votes = folder:GetAttribute("Votes")
-                            if type(raw_votes) == "string" then
-                                local cleaned_json = raw_votes:match("{.*}") 
-                                
-                                local success, mod_table = pcall(function()
-                                    return http_service:JSONDecode(cleaned_json)
-                                end)
-
-                                if success and type(mod_table) == "table" then
-                                    local mods = {}
-                                    for mod_name, _ in pairs(mod_table) do
-                                        table.insert(mods, mod_name .. " = true")
-                                    end
-                                    current_modifiers = table.concat(mods, ", ")
-                                end
-                            end
-                        end
-                    end
-                end
-
-                Recorder:Log("Mode: " .. current_mode)
-                Recorder:Log("Map: " .. current_map)
-                Recorder:Log("Towers: " .. tower1 .. ", " .. tower2)
-                Recorder:Log(tower3 .. ", " .. tower4 .. ", " .. tower5)
-
                 sync_existing_towers()
                 last_wave = 0
-                local game_info_str = ""
-                if not skip_game_info then
-                        game_info_str = string.format('\nTDS:GameInfo("%s", {%s})', current_map, current_modifiers)
-                end
-                local config_header = string.format([[
-TDS:Loadout("%s", "%s", "%s", "%s", "%s")
-TDS:Mode("%s")%s
-
-]], tower1, tower2, tower3, tower4, tower5, current_mode, game_info_str)
-
-                recording = {config_header}
+                recording = {}
                 Globals.record_strat = true
+
+                local active_recording = recording
+                local settings = {}
+                local match_locked, loadout_locked, modifiers_locked = false, false, false
+                local function refresh_settings()
+                    local latest = read_match_settings()
+                    if not match_locked then
+                        settings.map = latest.map or settings.map
+                        settings.mode = latest.mode or settings.mode
+                        if latest.mode or latest.omitGameInfo then
+                            settings.omitGameInfo = latest.omitGameInfo
+                        end
+                        match_locked = latest.started and latest.mode ~= nil
+                            and (settings.map ~= nil or settings.omitGameInfo == true)
+                    end
+                    if not loadout_locked and latest.loadout then
+                        settings.loadout = latest.loadout
+                        loadout_locked = match_locked
+                    end
+                    if not modifiers_locked and latest.modifiers ~= nil then
+                        -- The voting replicator can clear its votes when the match starts.
+                        if latest.modifiers ~= "" or not latest.started or settings.modifiers == nil then
+                            settings.modifiers = latest.modifiers
+                        end
+                        modifiers_locked = match_locked and latest.modifiers ~= ""
+                    end
+                end
+
+                refresh_settings()
+                get_recording_header = function()
+                    refresh_settings()
+                    return format_match_header(settings)
+                end
+                if not match_locked then
+                    Recorder:Log("Recording while match settings load.")
+                    task.spawn(function()
+                        while Globals.record_strat and recording == active_recording and not match_locked do
+                            task.wait(0.2)
+                            if Globals.record_strat and recording == active_recording then
+                                refresh_settings()
+                            end
+                        end
+                    end)
+                end
 
                 autoMercenary = false
                 if game_state == "GAME" then
-                    local loadout = {tower1, tower2, tower3, tower4, tower5}
+                    local loadout = settings.loadout or {}
                     local thisRecording = recording
                     if table.find(loadout, "Gatling Gun") and type(ctx.StartRecorderGatling) == "function" then
                         task.spawn(ctx.StartRecorderGatling)
@@ -931,16 +955,21 @@ TDS:Mode("%s")%s
                 if type(makefolder) == "function" then
                     pcall(makefolder, strategyFolder)
                 end
-                if not pcall(writefile, strategyPath, table.concat(recording)) then
+                local header, map_available = get_recording_header()
+                if not pcall(writefile, strategyPath, header .. table.concat(recording)) then
                     Recorder:Log("Could not save " .. strategyPath .. ". Try Save again.")
                     return
                 end
 
                 Globals.record_strat = false
                 table.clear(recording)
+                get_recording_header = nil
                 local message = "Saved " .. strategyPath
                 Recorder:Clear()
                 Recorder:Log(message)
+                if not map_available then
+                    Recorder:Log("The map was not available when this strategy was saved.")
+                end
                 Recorder:Log("To load it, open the Auto Strategy tab.")
                 Recorder:Log("Select " .. filename .. " under Strategy File, then turn on Enable Auto Strategy.")
                 ctx.Library:Notify({
