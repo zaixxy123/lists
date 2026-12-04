@@ -1,0 +1,2181 @@
+return function(Context)
+    Context = type(Context) == "table" and Context or {}
+
+    local Window = Context.Window
+    local Library = Context.Library
+    local Globals = Context.Globals or getgenv()
+    local CanEnable = Context.CanEnable
+    local RequestDisable = Context.RequestDisable
+    local SetMainStatus = Context.SetMainStatus
+    local BackToLobby = Context.BackToLobby
+    local Players = game:GetService("Players")
+    local HttpService = game:GetService("HttpService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local MarketplaceService = game:GetService("MarketplaceService")
+    local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+    if not Window or not Library then
+        return nil
+    end
+
+    local WORKSPACE_FOLDER = "AutoStrategy"
+    local SETTINGS_FILE =
+        "AutoProgress_" .. tostring(LocalPlayer.Name) .. ".json"
+
+    local function IsLobby()
+        local playerGui =
+            LocalPlayer:FindFirstChild(
+                "PlayerGui"
+            )
+
+        return playerGui
+            and playerGui:FindFirstChild(
+                "ReactLobbyHud"
+            ) ~= nil
+    end
+
+    local ORIGINAL_TDS_LIBRARIES = {
+        "https://f.spacehub.wtf/Scripts/TDS/Recorders/Library.lua",
+        "https://getaether.cc/loader.lua",
+        "https://raw.githubusercontent.com/DuxiiT/auto-strat/refs/heads/main/Library.lua",
+        "https://raw.githubusercontent.com/DuxiiT/auto-strat/main/Library.lua",
+    }
+
+    local AUTO_PROGRESS_TDS_LIBRARY =
+        "https://raw.githubusercontent.com/zaixxy123/lists/refs/heads/main/apis2"
+
+    local PROGRESS_WEBHOOK_URL =
+        "https://raw.githubusercontent.com/zaixxy123/lists/refs/heads/main/webhook"
+
+    local function StartProgressWebhook()
+        local webhook =
+            type(shared.ProgressWebhook) == "table"
+            and shared.ProgressWebhook
+            or nil
+
+        if not webhook then
+            local ok, result =
+                pcall(function()
+                    return loadstring(
+                        game:HttpGet(
+                            PROGRESS_WEBHOOK_URL
+                        )
+                    )()
+                end)
+
+            if ok
+                and type(result) == "table" then
+
+                webhook = result
+            elseif type(shared.ProgressWebhook) == "table" then
+                webhook = shared.ProgressWebhook
+            end
+        end
+
+        if not webhook then
+            return false
+        end
+
+        local url =
+            tostring(
+                Globals.Webhook
+                or Globals.WebhookURL
+                or ""
+            )
+
+        if url ~= ""
+            and webhook.SetWebhook then
+
+            pcall(function()
+                webhook.SetWebhook(url)
+            end)
+        end
+
+        if webhook.Start then
+            local ok, result =
+                pcall(function()
+                    return webhook.Start()
+                end)
+
+            return ok and result ~= false
+        end
+
+        return false
+    end
+
+    local Saved = {
+        Enabled = false,
+        AutoSkipStrategy = false,
+        SelectedFile = ""
+    }
+
+    local function LoadSaved()
+        if type(isfile) ~= "function"
+            or type(readfile) ~= "function"
+            or not isfile(SETTINGS_FILE) then
+
+            return
+        end
+
+        pcall(function()
+            local data =
+                HttpService:JSONDecode(
+                    readfile(SETTINGS_FILE)
+                )
+
+            if type(data) ~= "table" then
+                return
+            end
+
+            if type(data.AutoStrategyEnabled) == "boolean" then
+                Saved.Enabled =
+                    data.AutoStrategyEnabled
+            end
+
+            if type(data.AutoStrategyAutoSkip) == "boolean" then
+                Saved.AutoSkipStrategy =
+                    data.AutoStrategyAutoSkip
+            end
+
+            if type(data.AutoStrategySelectedFile) == "string" then
+                Saved.SelectedFile =
+                    data.AutoStrategySelectedFile
+            end
+        end)
+    end
+
+    local function Save()
+        if type(writefile) ~= "function" then
+            return
+        end
+
+        pcall(function()
+            local data = {}
+
+            if type(isfile) == "function"
+                and type(readfile) == "function"
+                and isfile(SETTINGS_FILE) then
+
+                local ok, existing =
+                    pcall(function()
+                        return HttpService:JSONDecode(
+                            readfile(SETTINGS_FILE)
+                        )
+                    end)
+
+                if ok
+                    and type(existing) == "table" then
+
+                    data = existing
+                end
+            end
+
+            data.AutoStrategyEnabled =
+                Saved.Enabled == true
+
+            -- Retire the old restart setting: auto restart now follows Auto Strategy.
+            data.AutoRestartStrategy = nil
+
+            data.AutoStrategyAutoSkip =
+                Saved.AutoSkipStrategy == true
+
+            data.AutoStrategySelectedFile =
+                tostring(
+                    Saved.SelectedFile or ""
+                )
+
+            writefile(
+                SETTINGS_FILE,
+                HttpService:JSONEncode(
+                    data
+                )
+            )
+        end)
+    end
+
+    LoadSaved()
+
+    Globals.AutoRestartStrategy =
+        Globals.AutoStrategyEnabled == true
+    Globals.AutoStrategyAutoSkip =
+        Saved.AutoSkipStrategy == true
+    Globals.AutoStrategyForceAutoSkip =
+        Saved.AutoSkipStrategy == true
+
+    local SelectedStrategyFile = nil
+    local AutoStrategyThread = nil
+    local AutoStrategyToggle = nil
+    local AutoSkipStrategyToggle = nil
+    local RestartInProgress = false
+    local ReturnToLobbyInProgress = false
+    local RunningStrategyFile = nil
+    local PendingStrategyChange = false
+
+    local AutoStrategy =
+        Window:Tab({
+            Title = "Auto Strategy",
+            Icon = "bot"
+        })
+
+    AutoStrategy:Section({
+        Title = "Auto Strategy"
+    })
+
+    local function SetStatus(_text)
+        -- Status UI removed.
+    end
+
+    local function UpdateMainStatus(text)
+        text = tostring(text)
+
+        local cleanText =
+            text:gsub(
+                "^Status:%s*",
+                ""
+            )
+
+        Globals.AutoStrategyStatus =
+            cleanText
+
+        if AutoStrategy
+            and AutoStrategy.SetStatus then
+
+            pcall(function()
+                AutoStrategy:SetStatus(
+                    cleanText
+                )
+            end)
+        end
+
+        if type(SetMainStatus) == "function" then
+            pcall(
+                SetMainStatus,
+                text
+            )
+        end
+    end
+
+    local function Notify(content, duration)
+        Library:Notify({
+            Title = "Auto Strategy",
+            Content = tostring(content),
+            Duration = duration or 3
+        })
+    end
+
+    local function IsSupportedFile(path)
+        path =
+            tostring(
+                path or ""
+            ):lower()
+
+        return
+            path:sub(-4) == ".lua"
+            or path:sub(-5) == ".luau"
+            or path:sub(-4) == ".txt"
+    end
+
+    local function GetFileName(path)
+        path =
+            tostring(
+                path or ""
+            )
+
+        return
+            path:match(
+                "([^/\\]+)$"
+            )
+            or path
+    end
+
+    local function TransformStrategySource(source)
+        source =
+            tostring(
+                source or ""
+            )
+
+        local output = {}
+
+        for line in (
+            source .. "\n"
+        ):gmatch("(.-)\r?\n") do
+            local trimmed =
+                line:match(
+                    "^%s*(.-)%s*$"
+                )
+                or line
+
+            local isGlobalAssignment =
+                trimmed:match(
+                    "^_G%.[%w_]+%s*="
+                ) ~= nil
+
+            if not isGlobalAssignment then
+                output[#output + 1] =
+                    line
+            end
+        end
+
+        source =
+            table.concat(
+                output,
+                "\n"
+            )
+
+        local function ReplacePlain(text, oldValue, newValue)
+            local startIndex =
+                string.find(
+                    text,
+                    oldValue,
+                    1,
+                    true
+                )
+
+            while startIndex do
+                text =
+                    text:sub(
+                        1,
+                        startIndex - 1
+                    )
+                    .. newValue
+                    .. text:sub(
+                        startIndex
+                        + #oldValue
+                    )
+
+                startIndex =
+                    string.find(
+                        text,
+                        oldValue,
+                        startIndex
+                        + #newValue,
+                        true
+                    )
+            end
+
+            return text
+        end
+
+        for _, libraryUrl in ipairs(
+            ORIGINAL_TDS_LIBRARIES
+        ) do
+            source =
+                ReplacePlain(
+                    source,
+                    libraryUrl,
+                    AUTO_PROGRESS_TDS_LIBRARY
+                )
+        end
+
+        return source
+    end
+
+    local function EnsureFolder()
+        if type(isfolder) == "function" then
+            local ok, exists =
+                pcall(
+                    isfolder,
+                    WORKSPACE_FOLDER
+                )
+
+            if ok
+                and exists then
+
+                return true
+            end
+        end
+
+        if type(makefolder) == "function" then
+            local ok =
+                pcall(
+                    makefolder,
+                    WORKSPACE_FOLDER
+                )
+
+            if ok then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    local function ScanFiles()
+        if type(listfiles) ~= "function" then
+            return nil,
+                "listfiles is not supported by this executor"
+        end
+
+        EnsureFolder()
+
+        local ok, files =
+            pcall(function()
+                return listfiles(
+                    WORKSPACE_FOLDER
+                )
+            end)
+
+        if not ok
+            or type(files) ~= "table" then
+
+            return nil,
+                tostring(files)
+        end
+
+        local results = {}
+
+        for _, path in ipairs(files) do
+            local isFile = true
+
+            if type(isfile) == "function" then
+                local fileOk, fileResult =
+                    pcall(
+                        isfile,
+                        path
+                    )
+
+                isFile =
+                    fileOk
+                    and fileResult == true
+
+            elseif type(isfolder) == "function" then
+                local folderOk, folderResult =
+                    pcall(
+                        isfolder,
+                        path
+                    )
+
+                if folderOk
+                    and folderResult == true then
+
+                    isFile = false
+                end
+            end
+
+            if isFile
+                and IsSupportedFile(path) then
+
+                results[#results + 1] =
+                    tostring(path)
+            end
+        end
+
+        table.sort(
+            results,
+            function(a, b)
+                return
+                    string.lower(a)
+                    < string.lower(b)
+            end
+        )
+
+        return results
+    end
+
+    local FilePathByName = {}
+
+    local function BuildDisplayFiles(files)
+        for key in pairs(
+            FilePathByName
+        ) do
+            FilePathByName[key] = nil
+        end
+
+        local displayFiles = {}
+
+        for _, path in ipairs(
+            files or {}
+        ) do
+            local fileName =
+                GetFileName(path)
+
+            FilePathByName[fileName] =
+                tostring(path)
+
+            displayFiles[
+                #displayFiles + 1
+            ] = fileName
+        end
+
+        return displayFiles
+    end
+
+    local InitialFiles =
+        ScanFiles()
+
+    local InitialDisplayFiles =
+        type(InitialFiles) == "table"
+        and BuildDisplayFiles(
+            InitialFiles
+        )
+        or nil
+
+    if type(InitialFiles) == "table"
+        and #InitialFiles > 0 then
+
+        local savedPath =
+            tostring(
+                Saved.SelectedFile or ""
+            )
+
+        if savedPath ~= ""
+            and type(isfile) == "function"
+            and isfile(savedPath)
+            and IsSupportedFile(savedPath) then
+
+            SelectedStrategyFile =
+                savedPath
+        else
+            SelectedStrategyFile =
+                InitialFiles[1]
+
+            Saved.SelectedFile =
+                SelectedStrategyFile
+
+            Save()
+        end
+    end
+
+    local selectedDisplayValue = nil
+
+    if SelectedStrategyFile then
+        selectedDisplayValue =
+            GetFileName(
+                SelectedStrategyFile
+            )
+    end
+
+    local StrategyDropdown =
+        AutoStrategy:Dropdown({
+            Title = "Strategy File",
+            Desc = "Select a strategy file from Workspace/Auto Strategy",
+            List =
+                type(InitialDisplayFiles) == "table"
+                and #InitialDisplayFiles > 0
+                and InitialDisplayFiles
+                or {
+                    "<no files found>"
+                },
+            Value =
+                selectedDisplayValue,
+            Searchable = true,
+            Callback = function(value)
+                local selected =
+                    type(value) == "table"
+                    and value[1]
+                    or value
+
+                if selected
+                    and selected ~= "<no files found>" then
+
+                    local fileName =
+                        tostring(selected)
+
+                    SelectedStrategyFile =
+                        FilePathByName[
+                            fileName
+                        ]
+
+                    if SelectedStrategyFile then
+                        Saved.SelectedFile =
+                            SelectedStrategyFile
+
+                        Save()
+
+                        if Globals.AutoStrategyEnabled == true
+                            and RunningStrategyFile then
+
+                            if IsLobby() then
+                                PendingStrategyChange = false
+                                RunningStrategyFile =
+                                    SelectedStrategyFile
+
+                                UpdateMainStatus(
+                                    "Status: Running Auto Strategy"
+                                )
+                            else
+                                PendingStrategyChange =
+                                    SelectedStrategyFile
+                                    ~= RunningStrategyFile
+
+                                if PendingStrategyChange then
+                                    UpdateMainStatus(
+                                        "Status: Strategy Changed Waiting Game to finish"
+                                    )
+                                else
+                                    UpdateMainStatus(
+                                        "Status: Running Auto Strategy"
+                                    )
+                                end
+                            end
+                        end
+
+                        SetStatus(
+                            "Selected "
+                            .. fileName
+                        )
+                    end
+                else
+                    SelectedStrategyFile = nil
+                end
+            end
+        })
+
+    local function SetDropdownValues(values)
+        if StrategyDropdown.SetValues then
+            StrategyDropdown:SetValues(
+                values
+            )
+        elseif StrategyDropdown.SetList then
+            StrategyDropdown:SetList(
+                values
+            )
+        end
+    end
+
+    local function SetDropdownValue(value)
+        if StrategyDropdown.SetValue then
+            StrategyDropdown:SetValue(
+                value
+            )
+        elseif StrategyDropdown.Set then
+            StrategyDropdown:Set(
+                value
+            )
+        end
+    end
+
+    local RefreshingFiles = false
+    local LastDisplaySignature = ""
+
+    local function RefreshFiles()
+        if RefreshingFiles then
+            return false
+        end
+
+        RefreshingFiles = true
+
+        task.spawn(function()
+            local files, err =
+                ScanFiles()
+
+            if not files then
+                Notify(
+                    "Workspace scan failed: "
+                    .. tostring(err),
+                    5
+                )
+
+                RefreshingFiles = false
+                return
+            end
+
+            if #files == 0 then
+                SelectedStrategyFile = nil
+                Saved.SelectedFile = ""
+                Save()
+
+                local signature =
+                    "<no files found>"
+
+                if signature ~= LastDisplaySignature then
+                    SetDropdownValues({
+                        "<no files found>"
+                    })
+
+                    LastDisplaySignature =
+                        signature
+                end
+
+                RefreshingFiles = false
+                return
+            end
+
+            local displayFiles =
+                BuildDisplayFiles(
+                    files
+                )
+
+            local signature =
+                table.concat(
+                    displayFiles,
+                    "\0"
+                )
+
+            if signature ~= LastDisplaySignature then
+                SetDropdownValues(
+                    displayFiles
+                )
+
+                LastDisplaySignature =
+                    signature
+            end
+
+            local running =
+                Globals.AutoStrategyEnabled == true
+
+            local keepCurrent =
+                SelectedStrategyFile
+                and (
+                    running
+                    or (
+                        type(isfile) == "function"
+                        and isfile(
+                            SelectedStrategyFile
+                        )
+                    )
+                )
+
+            if not keepCurrent then
+                SelectedStrategyFile =
+                    files[1]
+            end
+
+            Saved.SelectedFile =
+                SelectedStrategyFile
+
+            Save()
+
+            -- While a strategy is running, refresh only the list.
+            -- Never auto-switch the selected/running strategy.
+            if not running then
+                SetDropdownValue(
+                    GetFileName(
+                        SelectedStrategyFile
+                    )
+                )
+            end
+
+            RefreshingFiles = false
+        end)
+
+        return true
+    end
+
+    -- Seed signature so the first manual refresh does not rebuild
+    -- the dropdown when nothing changed.
+    if type(InitialDisplayFiles) == "table" then
+        LastDisplaySignature =
+            table.concat(
+                InitialDisplayFiles,
+                "\0"
+            )
+    end
+
+    -- Delete only a locally saved strategy from the AutoStrategy folder.
+    -- A second click on the same file within 10 seconds confirms deletion.
+    local DeleteStrategyButton
+    local DeletePendingPath = nil
+    local DeletePendingAt = 0
+
+    local function ClearDeleteConfirmation()
+        DeletePendingPath = nil
+        DeletePendingAt = 0
+        if DeleteStrategyButton then
+            DeleteStrategyButton:SetText("Delete")
+            if DeleteStrategyButton.SetDesc then
+                DeleteStrategyButton:SetDesc(
+                    "Delete the selected local strategy file. Confirmation required."
+                )
+            end
+        end
+    end
+
+    local function IsListedStrategyFile(path)
+        local files, err = ScanFiles()
+        if not files then
+            return false, "Could not verify strategy files: " .. tostring(err)
+        end
+
+        local requested = tostring(path or ""):gsub("\\", "/")
+        for _, candidate in ipairs(files) do
+            if tostring(candidate):gsub("\\", "/") == requested then
+                return true
+            end
+        end
+
+        return false, "The selected file is not in AutoStrategy."
+    end
+
+    local function GetFileDeleter()
+        return type(delfile) == "function" and delfile
+            or type(deletefile) == "function" and deletefile
+            or nil
+    end
+
+    local function IsStrategyRunning()
+        return Globals.AutoStrategyEnabled == true
+            or Globals.AutoStrategyResumeAfterLobby == true
+            or Saved.Enabled == true
+            or RunningStrategyFile ~= nil
+    end
+
+    local FileOperationInProgress = false
+    local RenameInput = AutoStrategy:Textbox({
+        Title = "New Strategy Name",
+        Placeholder = "New name",
+        ClearTextOnFocus = false,
+    })
+
+    AutoStrategy:Button({
+        Title = "Rename Selected Strategy",
+        Desc = "Rename the selected file and keep its extension.",
+        Text = "Rename",
+        Callback = function()
+            if FileOperationInProgress then
+                Notify("Wait for the current file operation to finish.", 4)
+                return
+            end
+            if IsStrategyRunning() then
+                Notify("Turn off Auto Strategy before renaming files.", 5)
+                return
+            end
+
+            local path = SelectedStrategyFile
+            if type(path) ~= "string" or path == "" then
+                Notify("Select a strategy file to rename.", 4)
+                return
+            end
+
+            local fileDeleter = GetFileDeleter()
+            if not fileDeleter or type(isfile) ~= "function" or type(readfile) ~= "function"
+                or type(writefile) ~= "function" then
+                Notify("File renaming is not supported by this executor.", 5)
+                return
+            end
+
+            local name = tostring(RenameInput:GetValue() or ""):match("^%s*(.-)%s*$")
+            if IsSupportedFile(name) then
+                name = name:gsub("%.[^.]+$", ""):match("^%s*(.-)%s*$")
+            end
+            local firstPart = (name:match("^[^.]+") or name):gsub("%s+$", ""):upper()
+            if name == "" or #name > 100 or name:find('[<>:"/\\|?*%c]') or name:match("[%. ]$")
+                or firstPart == "CON" or firstPart == "PRN" or firstPart == "AUX" or firstPart == "NUL"
+                or firstPart:match("^COM[1-9]$") or firstPart:match("^LPT[1-9]$") then
+                Notify("Enter a valid strategy file name.", 4)
+                return
+            end
+
+            local oldName = GetFileName(path)
+            local newName = name .. oldName:match("(%.[^.]+)$")
+            local folder = path:sub(1, #path - #oldName)
+            local newPath = (folder ~= "" and folder or WORKSPACE_FOLDER .. "/") .. newName
+
+            FileOperationInProgress = true
+            local ok, err = pcall(function()
+                local listed, reason = IsListedStrategyFile(path)
+                if not listed then error(reason, 0) end
+                if isfile(newPath) or (type(isfolder) == "function" and isfolder(newPath)) then
+                    error("A file or folder already uses that name.", 0)
+                end
+
+                local content = readfile(path)
+                if type(content) ~= "string" then
+                    error("Could not read the original strategy.", 0)
+                end
+                if writefile(newPath, content) == false or not isfile(newPath) or readfile(newPath) ~= content then
+                    error("Could not verify the new copy. The original was kept.", 0)
+                end
+
+                if IsStrategyRunning() or readfile(path) ~= content then
+                    error("The strategy changed during the rename. Both files were kept.", 0)
+                end
+                pcall(fileDeleter, path)
+                if isfile(path) then
+                    error("Could not remove the original. Both files were kept.", 0)
+                end
+            end)
+            FileOperationInProgress = false
+            if not ok then
+                RefreshFiles()
+                Notify("Could not rename " .. oldName .. ": " .. tostring(err), 5)
+                return
+            end
+
+            ClearDeleteConfirmation()
+            SelectedStrategyFile = newPath
+            Saved.SelectedFile = newPath
+            Save()
+            RenameInput:SetValue("")
+            RefreshFiles()
+            Notify("Renamed " .. oldName .. " to " .. newName .. ".", 4)
+        end,
+    })
+
+    DeleteStrategyButton = AutoStrategy:Button({
+        Title = "Delete Selected Strategy",
+        Desc = "Delete the selected local strategy file. Confirmation required.",
+        Text = "Delete",
+        Callback = function()
+            if FileOperationInProgress then
+                Notify("Wait for the current file operation to finish.", 4)
+                return
+            end
+            if IsStrategyRunning() then
+                ClearDeleteConfirmation()
+                Notify("Turn off Auto Strategy before deleting files.", 5)
+                return
+            end
+
+            local fileDeleter = GetFileDeleter()
+
+            if not fileDeleter then
+                ClearDeleteConfirmation()
+                Notify("File deletion is not supported by this executor.", 5)
+                return
+            end
+
+            local path = SelectedStrategyFile
+            if type(path) ~= "string" or path == "" then
+                ClearDeleteConfirmation()
+                Notify("Select a strategy file to delete.", 4)
+                return
+            end
+
+            local isListed, reason = IsListedStrategyFile(path)
+            if not isListed then
+                ClearDeleteConfirmation()
+                Notify(reason, 5)
+                RefreshFiles()
+                return
+            end
+
+            local now = os.clock()
+            if DeletePendingPath ~= path
+                or now - DeletePendingAt > 10 then
+
+                DeletePendingPath = path
+                DeletePendingAt = now
+                DeleteStrategyButton:SetText("Confirm")
+                if DeleteStrategyButton.SetDesc then
+                    DeleteStrategyButton:SetDesc(
+                        "Confirm deleting " .. GetFileName(path) .. " within 10 seconds."
+                    )
+                end
+                Notify(
+                    "Click Confirm to permanently delete " .. GetFileName(path) .. ".",
+                    5
+                )
+
+                task.delay(10, function()
+                    if DeletePendingPath == path
+                        and DeletePendingAt == now then
+
+                        ClearDeleteConfirmation()
+                    end
+                end)
+                return
+            end
+
+            -- Revalidate immediately before deleting in case the file list changed.
+            isListed, reason = IsListedStrategyFile(path)
+            if not isListed then
+                ClearDeleteConfirmation()
+                Notify(reason, 5)
+                RefreshFiles()
+                return
+            end
+
+            FileOperationInProgress = true
+            local ok, err = pcall(function()
+                fileDeleter(path)
+                if type(isfile) == "function" and isfile(path) then
+                    error("The file still exists.", 0)
+                end
+            end)
+            FileOperationInProgress = false
+            if not ok then
+                ClearDeleteConfirmation()
+                Notify("Failed to delete " .. GetFileName(path) .. ": " .. tostring(err), 5)
+                return
+            end
+
+            ClearDeleteConfirmation()
+            SelectedStrategyFile = nil
+            Saved.SelectedFile = ""
+            Save()
+            RefreshFiles()
+            Notify("Deleted " .. GetFileName(path) .. ".", 4)
+        end
+    })
+
+    local IgnoreAutoStrategyToggleCallbacks = 0
+
+    local function SetToggleVisual(value)
+        if not AutoStrategyToggle then
+            return
+        end
+
+        IgnoreAutoStrategyToggleCallbacks += 1
+
+        pcall(function()
+            if AutoStrategyToggle.SetValue then
+                AutoStrategyToggle:SetValue(
+                    value
+                )
+            elseif AutoStrategyToggle.Set then
+                AutoStrategyToggle:Set(
+                    value
+                )
+            end
+        end)
+
+        task.defer(function()
+            IgnoreAutoStrategyToggleCallbacks =
+                math.max(
+                    IgnoreAutoStrategyToggleCallbacks - 1,
+                    0
+                )
+        end)
+    end
+
+    local function Stop()
+        Globals.AutoStrategyEnabled = false
+        Globals.AutoRestartStrategy = false
+        Globals.AutoStrategyStatus = nil
+        Saved.Enabled = false
+        PendingStrategyChange = false
+        RunningStrategyFile = nil
+        Save()
+
+        UpdateMainStatus(
+            "Status: Idle"
+        )
+
+        Globals.AutoStrategyStatus = nil
+
+        if AutoStrategyThread then
+            pcall(function()
+                task.cancel(
+                    AutoStrategyThread
+                )
+            end)
+
+            AutoStrategyThread = nil
+        end
+
+        SetStatus(
+            "Stopped"
+        )
+
+        return true
+    end
+
+    Globals.SetAutoStrategyToggleVisual =
+        SetToggleVisual
+
+    Globals.AutoStrategySetDesiredEnabled =
+        function(value)
+            Saved.Enabled = value == true
+            Save()
+
+            task.defer(function()
+                SetToggleVisual(
+                    Saved.Enabled
+                )
+            end)
+
+            return true
+        end
+
+    Globals.AutoStrategyStopForSwitch =
+        Stop
+
+    local function Start()
+        if type(CanEnable) == "function" then
+            local ok, allowed, message =
+                pcall(
+                    CanEnable
+                )
+
+            if not ok
+                or allowed == false then
+
+                if ok
+                    and tostring(message or "")
+                        == "__PENDING_SWITCH__" then
+
+                    Saved.Enabled = true
+                    Save()
+
+                    task.defer(function()
+                        SetToggleVisual(true)
+                    end)
+
+                    UpdateMainStatus(
+                        tostring(
+                            Globals.AutoFarmTransitionStatus
+                            or "Status: Changed to Auto Strategy - Waiting for Current Game to Finish..."
+                        )
+                    )
+
+                    return true
+                end
+
+                Notify(
+                    tostring(
+                        message
+                        or "Unable to start Auto Strategy."
+                    ),
+                    5
+                )
+
+                return false
+            end
+        end
+
+        local path =
+            SelectedStrategyFile
+
+        if not path
+            or path == "" then
+
+            SetStatus(
+                "Select a file first"
+            )
+
+            Notify(
+                "Select a strategy file first."
+            )
+
+            return false
+        end
+
+        if type(readfile) ~= "function" then
+            SetStatus(
+                "readfile unsupported"
+            )
+
+            Notify(
+                "readfile is not supported by this executor.",
+                5
+            )
+
+            return false
+        end
+
+        local readOk, source =
+            pcall(
+                readfile,
+                path
+            )
+
+        if not readOk then
+            SetStatus(
+                "Read failed"
+            )
+
+            Notify(
+                "Failed to read file: "
+                .. tostring(source),
+                6
+            )
+
+            return false
+        end
+
+        source =
+            TransformStrategySource(
+                source
+            )
+
+        local chunk, compileError =
+            loadstring(
+                source,
+                "=" .. path
+            )
+
+        if not chunk then
+            SetStatus(
+                "Compile error"
+            )
+
+            Notify(
+                "Compile error: "
+                .. tostring(compileError),
+                8
+            )
+
+            return false
+        end
+
+        if AutoStrategyThread then
+            pcall(function()
+                task.cancel(
+                    AutoStrategyThread
+                )
+            end)
+
+            AutoStrategyThread = nil
+        end
+
+        Globals.AutoStrategyEnabled = true
+        Globals.AutoRestartStrategy = true
+        Saved.Enabled = true
+        Saved.SelectedFile = path
+        RunningStrategyFile = path
+        PendingStrategyChange = false
+        Save()
+
+        StartProgressWebhook()
+
+        UpdateMainStatus(
+            "Status: Running Auto Strategy"
+        )
+
+        local fileName =
+            GetFileName(
+                path
+            )
+
+        SetStatus(
+            "Running "
+            .. fileName
+        )
+
+        AutoStrategyThread =
+            task.spawn(function()
+                local runOk, runError =
+                    pcall(
+                        chunk
+                    )
+
+                AutoStrategyThread = nil
+
+                if Globals.AutoStrategyEnabled ~= true then
+                    return
+                end
+
+                if not runOk then
+                    local rep = GetGameStateReplicator()
+                    if rep and rep:GetAttribute("GameOver") == true then
+                        return
+                    end
+
+                    Globals.AutoStrategyEnabled = false
+                    Globals.AutoRestartStrategy = false
+                    Saved.Enabled = false
+                    Save()
+
+                    SetStatus(
+                        "Runtime error"
+                    )
+
+                    Notify(
+                        "Runtime error: "
+                        .. tostring(runError),
+                        8
+                    )
+
+                    task.defer(function()
+                        SetToggleVisual(
+                            false
+                        )
+                    end)
+
+                    return
+                end
+
+                SetStatus(
+                    "Loaded "
+                    .. fileName
+                )
+            end)
+
+        return true
+    end
+
+    task.spawn(function()
+        while true do
+            task.wait(2)
+
+            if not RefreshingFiles then
+                RefreshFiles()
+            end
+        end
+    end)
+
+    local function GetGameStateReplicator()
+        local stateReplicators =
+            ReplicatedStorage:FindFirstChild(
+                "StateReplicators"
+            )
+
+        return
+            stateReplicators
+            and stateReplicators:FindFirstChild(
+                "GameStateReplicator"
+            )
+    end
+
+    local function GetVoteReplicator()
+        local stateReplicators =
+            ReplicatedStorage:FindFirstChild(
+                "StateReplicators"
+            )
+
+        return
+            stateReplicators
+            and stateReplicators:FindFirstChild(
+                "VoteReplicator"
+            )
+    end
+
+    local VIP_MAP_GAMEPASS_ID = 10518590
+    local HasVIP = false
+
+    pcall(function()
+        HasVIP =
+            MarketplaceService:UserOwnsGamePassAsync(
+                LocalPlayer.UserId,
+                VIP_MAP_GAMEPASS_ID
+            ) == true
+    end)
+
+    local function GetAutoSkipButton()
+        local playerGui =
+            LocalPlayer:FindFirstChild(
+                "PlayerGui"
+            )
+
+        local settings =
+            playerGui
+            and playerGui:FindFirstChild(
+                "ReactUniversalSettings"
+            )
+
+        local window =
+            settings
+            and settings:FindFirstChild(
+                "window"
+            )
+
+        local scrollingFrame =
+            window
+            and window:FindFirstChild(
+                "scrollingFrame"
+            )
+
+        local unknown =
+            scrollingFrame
+            and scrollingFrame:FindFirstChild(
+                "Unknown"
+            )
+
+        local autoSkip =
+            unknown
+            and unknown:FindFirstChild(
+                "Auto Skip"
+            )
+
+        local button =
+            autoSkip
+            and autoSkip:FindFirstChild(
+                "button"
+            )
+
+        local toggle =
+            button
+            and button:FindFirstChild(
+                "toggle"
+            )
+
+        return toggle
+            and toggle:FindFirstChild(
+                "imageButton"
+            )
+    end
+
+    local function IsAutoSkipEnabled()
+        local button =
+            GetAutoSkipButton()
+
+        if not button then
+            return nil
+        end
+
+        local contentText =
+            button:FindFirstChild(
+                "contentText"
+            )
+
+        if not contentText then
+            return nil
+        end
+
+        local state =
+            tostring(
+                contentText.Text
+            ):lower()
+
+        if state == "enabled" then
+            return true
+        end
+
+        if state == "disabled" then
+            return false
+        end
+
+        return nil
+    end
+
+    local AutoSkipPendingState = nil
+    local AutoSkipLastClickAt = 0
+
+    local function ToggleAutoSkip()
+        local button =
+            GetAutoSkipButton()
+
+        if not button
+            or type(getconnections) ~= "function" then
+
+            return false
+        end
+
+        local downConnections =
+            getconnections(
+                button.MouseButton1Down
+            )
+
+        local upConnections =
+            getconnections(
+                button.MouseButton1Up
+            )
+
+        if #downConnections == 0
+            or #upConnections == 0 then
+
+            return false
+        end
+
+        for _, connection in ipairs(
+            downConnections
+        ) do
+            pcall(function()
+                connection.Function()
+            end)
+        end
+
+        task.wait(0.05)
+
+        for _, connection in ipairs(
+            upConnections
+        ) do
+            pcall(function()
+                connection.Function()
+            end)
+        end
+
+        return true
+    end
+
+    local function SetAutoSkip(enabled)
+        enabled = enabled == true
+
+        local current =
+            IsAutoSkipEnabled()
+
+        if current == nil then
+            return false
+        end
+
+        if current == enabled then
+            AutoSkipPendingState = nil
+            return true
+        end
+
+        if AutoSkipPendingState == enabled
+            and os.clock() - AutoSkipLastClickAt < 0.5 then
+
+            return false
+        end
+
+        AutoSkipPendingState = enabled
+        AutoSkipLastClickAt = os.clock()
+
+        if not ToggleAutoSkip() then
+            AutoSkipPendingState = nil
+            return false
+        end
+
+        task.wait(0.15)
+
+        current =
+            IsAutoSkipEnabled()
+
+        if current == enabled then
+            AutoSkipPendingState = nil
+            return true
+        end
+
+        return false
+    end
+
+    local function IsVoteSkipButtonVisible()
+        local playerGui =
+            LocalPlayer:FindFirstChild(
+                "PlayerGui"
+            )
+
+        local voteGui =
+            playerGui
+            and playerGui:FindFirstChild(
+                "ReactOverridesVote"
+            )
+
+        local frameObject =
+            voteGui
+            and voteGui:FindFirstChild(
+                "Frame"
+            )
+
+        local votes =
+            frameObject
+            and frameObject:FindFirstChild(
+                "votes"
+            )
+
+        local voteButton =
+            votes
+            and votes:FindFirstChild(
+                "vote"
+            )
+
+        return voteButton
+            and voteButton.Position
+                == UDim2.new(
+                    0.5,
+                    0,
+                    0.5,
+                    0
+                )
+    end
+
+    task.spawn(function()
+        local vipApplied = false
+
+        while true do
+            task.wait(0.1)
+
+            local autoStrategyEnabled =
+                Globals.AutoStrategyEnabled == true
+
+            if not autoStrategyEnabled then
+                if vipApplied then
+                    SetAutoSkip(false)
+                end
+
+                vipApplied = false
+                continue
+            end
+
+            local enabled =
+                Saved.AutoSkipStrategy == true
+
+            if HasVIP then
+                if enabled then
+                    if not vipApplied
+                        or IsAutoSkipEnabled() ~= true then
+
+                        if SetAutoSkip(true) then
+                            vipApplied = true
+                        end
+                    end
+                else
+                    if vipApplied then
+                        SetAutoSkip(false)
+                    end
+
+                    vipApplied = false
+                end
+
+                continue
+            end
+
+            if not enabled then
+                continue
+            end
+
+            local rep =
+                GetGameStateReplicator()
+
+            if rep
+                and rep:GetAttribute(
+                    "GameOver"
+                ) ~= true
+                and IsVoteSkipButtonVisible() then
+
+                pcall(function()
+                    ReplicatedStorage
+                        :WaitForChild(
+                            "RemoteFunction"
+                        )
+                        :InvokeServer(
+                            "Voting",
+                            "Skip"
+                        )
+                end)
+
+                task.wait(0.2)
+            end
+        end
+    end)
+
+    local function ReturnToLobbyForStrategyChange()
+        if ReturnToLobbyInProgress
+            or PendingStrategyChange ~= true
+            or Globals.AutoStrategyEnabled ~= true then
+
+            return false
+        end
+
+        ReturnToLobbyInProgress = true
+
+        UpdateMainStatus(
+            "Status: Returning to Lobby..."
+        )
+
+        if AutoStrategyThread then
+            pcall(function()
+                task.cancel(
+                    AutoStrategyThread
+                )
+            end)
+
+            AutoStrategyThread = nil
+        end
+
+        -- The main BackToLobby() uses FindFirstChild(), so if this runs
+        -- before the end-screen Teleport remote exists it can silently miss it.
+        -- Tower XP naturally waits longer because it refreshes the tower level
+        -- before returning. Wait for the exact same BackToLobby remote here.
+        local deadline =
+            os.clock() + 10
+
+        local backToLobbyRemote = nil
+
+        repeat
+            local network =
+                ReplicatedStorage:FindFirstChild(
+                    "Network"
+                )
+
+            local teleportFolder =
+                network
+                and network:FindFirstChild(
+                    "Teleport"
+                )
+
+            backToLobbyRemote =
+                teleportFolder
+                and teleportFolder:FindFirstChild(
+                    "RE:backToLobby"
+                )
+
+            if backToLobbyRemote then
+                break
+            end
+
+            task.wait(0.1)
+        until os.clock() >= deadline
+
+        if not backToLobbyRemote then
+            ReturnToLobbyInProgress = false
+            return false
+        end
+
+        task.spawn(function()
+            local fireDeadline =
+                os.clock() + 8
+
+            repeat
+                pcall(function()
+                    backToLobbyRemote:FireServer()
+                end)
+
+                task.wait(0.75)
+
+                if IsLobby() then
+                    return
+                end
+            until os.clock() >= fireDeadline
+
+            ReturnToLobbyInProgress = false
+        end)
+
+        return true
+    end
+
+    local function RematchAndRerun()
+        if RestartInProgress
+            or Globals.AutoStrategyEnabled ~= true then
+
+            return false
+        end
+
+        RestartInProgress = true
+
+        local gameOverRep =
+            GetGameStateReplicator()
+
+        local isDefeat = false
+        local isVictory = false
+
+        if gameOverRep then
+            local repHealth = tonumber(gameOverRep:GetAttribute("Health"))
+            if repHealth ~= nil and repHealth <= 0 then
+                isDefeat = true
+            end
+        end
+
+        if not isDefeat then
+            local detectDeadline = os.clock() + 1.0
+            repeat
+                if gameOverRep then
+                    for _, name in ipairs({"Won", "Win", "Victory"}) do
+                        local val = gameOverRep:GetAttribute(name)
+                        if val == false then
+                            isDefeat = true
+                            break
+                        elseif val == true then
+                            isVictory = true
+                            break
+                        end
+                    end
+
+                    if not isDefeat and not isVictory then
+                        for _, name in ipairs({"Result", "Outcome", "GameResult"}) do
+                            local val = tostring(gameOverRep:GetAttribute(name) or ""):lower()
+                            if val:find("defeat", 1, true) or val:find("loss", 1, true) or val:find("lose", 1, true) or val:find("lost", 1, true) then
+                                isDefeat = true
+                                break
+                            elseif val:find("victory", 1, true) or val:find("win", 1, true) or val:find("triumph", 1, true) then
+                                isVictory = true
+                                break
+                            end
+                        end
+                    end
+                end
+
+                if not isDefeat and not isVictory then
+                    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+                    local rewards = playerGui and playerGui:FindFirstChild("ReactGameNewRewards")
+                    if rewards then
+                        local banner = rewards:FindFirstChild("RewardBanner", true)
+                        local bannerText = banner and banner:FindFirstChild("textLabel") and tostring(banner.textLabel.Text or ""):upper()
+                        if bannerText then
+                            if bannerText:find("TRIUMPH", 1, true) then
+                                isVictory = true
+                            elseif bannerText:find("LOST", 1, true) or bannerText:find("GAME OVER", 1, true) or bannerText:find("DEFEAT", 1, true) then
+                                isDefeat = true
+                            end
+                        end
+
+                        if not isDefeat and not isVictory then
+                            for _, object in ipairs(rewards:GetDescendants()) do
+                                if object:IsA("TextLabel") or object:IsA("TextButton") then
+                                    local text = tostring(object.Text or ""):lower()
+                                    if text:find("lost", 1, true) or text:find("defeat", 1, true) or text:find("game over", 1, true) then
+                                        isDefeat = true
+                                        break
+                                    elseif text:find("victory", 1, true) or text:find("triumph", 1, true) then
+                                        isVictory = true
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+
+                if isDefeat or isVictory then
+                    break
+                end
+
+                task.wait(0.1)
+            until os.clock() >= detectDeadline
+        end
+
+        local rawHealth =
+            gameOverRep
+            and tonumber(
+                gameOverRep:GetAttribute(
+                    "Health"
+                )
+            )
+
+        local health =
+            isVictory and 100
+            or ((isDefeat or (rawHealth ~= nil and rawHealth <= 0)) and 0
+            or (rawHealth or 0))
+
+        local won =
+            health > 0
+
+        UpdateMainStatus(
+            won
+            and "Status: Rematching..."
+            or "Status: Restarting Match..."
+        )
+
+        local ok, result =
+            pcall(function()
+                if won then
+                    -- Win/Triumph: use RE:Rematch once.
+                    local rematchEvent =
+                        ReplicatedStorage
+                            :WaitForChild("Network")
+                            :WaitForChild("GameManager")
+                            :WaitForChild("RE:Rematch")
+
+                    rematchEvent:FireServer()
+
+                    local timeoutAt =
+                        os.clock() + 30
+
+                    repeat
+                        if Globals.AutoStrategyEnabled ~= true then
+
+                            return false
+                        end
+
+                        local rep =
+                            GetGameStateReplicator()
+
+                        if not rep
+                            or not rep.Parent
+                            or rep:GetAttribute(
+                                "GameOver"
+                            ) ~= true then
+
+                            return true
+                        end
+
+                        task.wait(0.1)
+                    until os.clock() >= timeoutAt
+
+                    return false
+                end
+
+                -- Loss: match the main Auto Progress logic.
+                -- Use Voting/Skip only until GameOver becomes false.
+                local remoteFunction =
+                    ReplicatedStorage:WaitForChild(
+                        "RemoteFunction"
+                    )
+
+                local timeoutAt =
+                    os.clock() + 15
+
+                repeat
+                    if Globals.AutoStrategyEnabled ~= true then
+
+                        return false
+                    end
+
+                    pcall(function()
+                        task.spawn(function()
+                            remoteFunction:InvokeServer(
+                                "Voting",
+                                "Skip"
+                            )
+                        end)
+                    end)
+
+                    local waitUntil =
+                        os.clock() + 0.75
+
+                    repeat
+                        task.wait(0.1)
+
+                        local rep =
+                            GetGameStateReplicator()
+
+                        if not rep
+                            or not rep.Parent
+                            or rep:GetAttribute(
+                                "GameOver"
+                            ) ~= true
+                            or rep:GetAttribute(
+                                "GameStarted"
+                            ) ~= true then
+
+                            return true
+                        end
+                    until os.clock() >= waitUntil
+                until os.clock() >= timeoutAt
+
+                local rep =
+                    GetGameStateReplicator()
+
+                return not rep
+                    or not rep.Parent
+                    or rep:GetAttribute(
+                        "GameOver"
+                    ) ~= true
+                    or rep:GetAttribute(
+                        "GameStarted"
+                    ) ~= true
+            end)
+
+        if not ok
+            or result ~= true then
+
+            RestartInProgress = false
+
+            if Globals.AutoStrategyEnabled == true then
+
+                Notify(
+                    "Auto Strategy rematch failed.",
+                    5
+                )
+            end
+
+            return false
+        end
+
+        local readyDeadline =
+            os.clock() + 45
+
+        UpdateMainStatus(
+            "Status: Waiting for Ready..."
+        )
+
+        local readyReached =
+            false
+
+        repeat
+            if Globals.AutoStrategyEnabled ~= true then
+
+                RestartInProgress = false
+                return false
+            end
+
+            local rep =
+                GetGameStateReplicator()
+
+            local voteRep =
+                GetVoteReplicator()
+
+            if rep
+                and rep:GetAttribute(
+                    "GameStarted"
+                ) == true then
+
+                readyReached = true
+                break
+            end
+
+            if voteRep
+                and voteRep:GetAttribute(
+                    "Enabled"
+                ) == true
+                and voteRep:GetAttribute(
+                    "Title"
+                ) == "Ready?" then
+
+                readyReached = true
+                break
+            end
+
+            task.wait(0.1)
+        until os.clock() >= readyDeadline
+
+        if not readyReached then
+            RestartInProgress = false
+            return false
+        end
+
+        -- Do NOT press Ready here. Start the strategy only once the
+        -- Ready? prompt exists so the strategy's own TDS:Ready()
+        -- handles the prompt at the correct point in the file.
+        if Globals.AutoStrategyEnabled == true then
+
+            Start()
+        end
+
+        RestartInProgress = false
+        return true
+    end
+
+    task.spawn(function()
+        local lastRep = nil
+        local lastGameOver = nil
+
+        local function HandleGameOver()
+            if Globals.AutoStrategyEnabled ~= true then
+                return
+            end
+
+            if Globals.AutoFarmTransitionTarget ~= nil then
+                return
+            end
+
+            if PendingStrategyChange == true then
+                if not ReturnToLobbyInProgress then
+                    task.spawn(
+                        ReturnToLobbyForStrategyChange
+                    )
+                end
+
+                return
+            end
+
+            if not RestartInProgress then
+
+                task.spawn(
+                    RematchAndRerun
+                )
+            end
+        end
+
+        while true do
+            task.wait(0.1)
+
+            local rep =
+                GetGameStateReplicator()
+
+            if rep ~= lastRep then
+                lastRep = rep
+
+                lastGameOver =
+                    rep
+                    and rep:GetAttribute(
+                        "GameOver"
+                    ) == true
+                    or nil
+
+                if lastGameOver == true then
+                    HandleGameOver()
+                end
+
+            elseif rep then
+                local isGameOver =
+                    rep:GetAttribute(
+                        "GameOver"
+                    ) == true
+
+                if isGameOver == true
+                    and lastGameOver ~= true then
+
+                    HandleGameOver()
+                end
+
+                lastGameOver =
+                    isGameOver
+            else
+                lastGameOver = nil
+            end
+        end
+    end)
+
+    AutoStrategyToggle =
+        AutoStrategy:Toggle({
+            Title = "Enable Auto Strategy",
+            Desc = "Runs the selected strategy and automatically rematches after wins or losses.",
+            Value = Saved.Enabled == true,
+            Callback = function(value)
+                if IgnoreAutoStrategyToggleCallbacks > 0
+                    or Globals.FarmToggleVisualSync == true then
+
+                    return
+                end
+
+                if value then
+                    if not Start() then
+                        Globals.AutoStrategyEnabled = false
+                        Globals.AutoRestartStrategy = false
+                        Saved.Enabled = false
+                        Save()
+
+                        task.defer(function()
+                            SetToggleVisual(
+                                false
+                            )
+                        end)
+                    end
+                else
+                    if type(RequestDisable) == "function" then
+                        local ok, handled =
+                            pcall(
+                                RequestDisable
+                            )
+
+                        if ok
+                            and handled == true then
+
+                            task.defer(function()
+                                SetToggleVisual(
+                                    true
+                                )
+                            end)
+
+                            return
+                        end
+                    end
+
+                    Stop()
+                end
+            end
+        })
+
+    AutoSkipStrategyToggle =
+        AutoStrategy:Toggle({
+            Title = "Auto Skip",
+            Desc = "Automatically skip waves",
+            Value = Saved.AutoSkipStrategy == true,
+            Callback = function(value)
+                Saved.AutoSkipStrategy =
+                    value == true
+
+                Globals.AutoStrategyAutoSkip =
+                    Saved.AutoSkipStrategy == true
+                Globals.AutoStrategyForceAutoSkip =
+                    Saved.AutoSkipStrategy == true
+
+                Save()
+            end
+        })
+
+
+    if SelectedStrategyFile then
+        SetStatus(
+            "Selected "
+            .. GetFileName(
+                SelectedStrategyFile
+            )
+        )
+    elseif type(listfiles) ~= "function" then
+        SetStatus(
+            "listfiles unsupported"
+        )
+    else
+        SetStatus(
+            "No supported files found"
+        )
+    end
+
+    if Saved.Enabled == true
+        and SelectedStrategyFile then
+
+        task.defer(function()
+            task.wait(0.1)
+
+            if Globals.AutoStrategyEnabled ~= true then
+                Start()
+            end
+        end)
+    end
+
+    return {
+        Start = Start,
+        Stop = Stop,
+        Refresh = RefreshFiles,
+        IsEnabled = function()
+            return Saved.Enabled == true
+        end,
+        GetSelectedFile = function()
+            return SelectedStrategyFile
+        end
+    }
+end
