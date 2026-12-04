@@ -797,25 +797,127 @@ return function(Context)
         return false, "The selected file is not in AutoStrategy."
     end
 
+    local function GetFileDeleter()
+        return type(delfile) == "function" and delfile
+            or type(deletefile) == "function" and deletefile
+            or nil
+    end
+
+    local function IsStrategyRunning()
+        return Globals.AutoStrategyEnabled == true
+            or Globals.AutoStrategyResumeAfterLobby == true
+            or Saved.Enabled == true
+            or RunningStrategyFile ~= nil
+    end
+
+    local FileOperationInProgress = false
+    local RenameInput = AutoStrategy:Textbox({
+        Title = "New Strategy Name",
+        Placeholder = "New name",
+        ClearTextOnFocus = false,
+    })
+
+    AutoStrategy:Button({
+        Title = "Rename Selected Strategy",
+        Desc = "Rename the selected file and keep its extension.",
+        Text = "Rename",
+        Callback = function()
+            if FileOperationInProgress then
+                Notify("Wait for the current file operation to finish.", 4)
+                return
+            end
+            if IsStrategyRunning() then
+                Notify("Turn off Auto Strategy before renaming files.", 5)
+                return
+            end
+
+            local path = SelectedStrategyFile
+            if type(path) ~= "string" or path == "" then
+                Notify("Select a strategy file to rename.", 4)
+                return
+            end
+
+            local fileDeleter = GetFileDeleter()
+            if not fileDeleter or type(isfile) ~= "function" or type(readfile) ~= "function"
+                or type(writefile) ~= "function" then
+                Notify("File renaming is not supported by this executor.", 5)
+                return
+            end
+
+            local name = tostring(RenameInput:GetValue() or ""):match("^%s*(.-)%s*$")
+            if IsSupportedFile(name) then
+                name = name:gsub("%.[^.]+$", ""):match("^%s*(.-)%s*$")
+            end
+            local firstPart = (name:match("^[^.]+") or name):gsub("%s+$", ""):upper()
+            if name == "" or #name > 100 or name:find('[<>:"/\\|?*%c]') or name:match("[%. ]$")
+                or firstPart == "CON" or firstPart == "PRN" or firstPart == "AUX" or firstPart == "NUL"
+                or firstPart:match("^COM[1-9]$") or firstPart:match("^LPT[1-9]$") then
+                Notify("Enter a valid strategy file name.", 4)
+                return
+            end
+
+            local oldName = GetFileName(path)
+            local newName = name .. oldName:match("(%.[^.]+)$")
+            local folder = path:sub(1, #path - #oldName)
+            local newPath = (folder ~= "" and folder or WORKSPACE_FOLDER .. "/") .. newName
+
+            FileOperationInProgress = true
+            local ok, err = pcall(function()
+                local listed, reason = IsListedStrategyFile(path)
+                if not listed then error(reason, 0) end
+                if isfile(newPath) or (type(isfolder) == "function" and isfolder(newPath)) then
+                    error("A file or folder already uses that name.", 0)
+                end
+
+                local content = readfile(path)
+                if type(content) ~= "string" then
+                    error("Could not read the original strategy.", 0)
+                end
+                if writefile(newPath, content) == false or not isfile(newPath) or readfile(newPath) ~= content then
+                    error("Could not verify the new copy. The original was kept.", 0)
+                end
+
+                if IsStrategyRunning() or readfile(path) ~= content then
+                    error("The strategy changed during the rename. Both files were kept.", 0)
+                end
+                pcall(fileDeleter, path)
+                if isfile(path) then
+                    error("Could not remove the original. Both files were kept.", 0)
+                end
+            end)
+            FileOperationInProgress = false
+            if not ok then
+                RefreshFiles()
+                Notify("Could not rename " .. oldName .. ": " .. tostring(err), 5)
+                return
+            end
+
+            ClearDeleteConfirmation()
+            SelectedStrategyFile = newPath
+            Saved.SelectedFile = newPath
+            Save()
+            RenameInput:SetValue("")
+            RefreshFiles()
+            Notify("Renamed " .. oldName .. " to " .. newName .. ".", 4)
+        end,
+    })
+
     DeleteStrategyButton = AutoStrategy:Button({
         Title = "Delete Selected Strategy",
         Desc = "Delete the selected local strategy file. Confirmation required.",
         Text = "Delete",
         Callback = function()
-            if Globals.AutoStrategyEnabled == true
-                or Globals.AutoStrategyResumeAfterLobby == true
-                or Saved.Enabled == true
-                or RunningStrategyFile ~= nil then
-
+            if FileOperationInProgress then
+                Notify("Wait for the current file operation to finish.", 4)
+                return
+            end
+            if IsStrategyRunning() then
                 ClearDeleteConfirmation()
                 Notify("Turn off Auto Strategy before deleting files.", 5)
                 return
             end
 
-            local fileDeleter =
-                type(delfile) == "function" and delfile
-                or type(deletefile) == "function" and deletefile
-                or nil
+            local fileDeleter = GetFileDeleter()
 
             if not fileDeleter then
                 ClearDeleteConfirmation()
@@ -874,8 +976,15 @@ return function(Context)
                 return
             end
 
-            local ok, err = pcall(fileDeleter, path)
-            if not ok or (type(isfile) == "function" and isfile(path)) then
+            FileOperationInProgress = true
+            local ok, err = pcall(function()
+                fileDeleter(path)
+                if type(isfile) == "function" and isfile(path) then
+                    error("The file still exists.", 0)
+                end
+            end)
+            FileOperationInProgress = false
+            if not ok then
                 ClearDeleteConfirmation()
                 Notify("Failed to delete " .. GetFileName(path) .. ": " .. tostring(err), 5)
                 return
