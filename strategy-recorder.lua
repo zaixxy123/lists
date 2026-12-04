@@ -710,7 +710,7 @@ return function(ctx)
             viewport.CanvasPosition = Vector2.zero
         end
 
-        Recorder:Log("Choose a Map first and make sure you are in map before recording")
+        Recorder:Log("Press Record to start recording")
 
         local strategyName = RecorderTab:Textbox({
             Title = "Strategy name",
