@@ -811,13 +811,44 @@ return function(Context)
     end
 
     local FileOperationInProgress = false
-    local RenameInput = AutoStrategy:Textbox({
+    local FileAction = "Delete"
+    local RenameInput, RenameStrategyButton, ExportStrategyButton
+
+    local function SetFileControlVisible(control, visible)
+        local instance = control and control.Instance
+        local frame = type(instance) == "table" and instance.Frame or instance
+        if frame then frame.Visible = visible end
+    end
+
+    local function ShowFileAction()
+        SetFileControlVisible(DeleteStrategyButton, FileAction == "Delete")
+        SetFileControlVisible(RenameInput, FileAction == "Rename")
+        SetFileControlVisible(RenameStrategyButton, FileAction == "Rename")
+        SetFileControlVisible(ExportStrategyButton, FileAction == "Export")
+    end
+
+    AutoStrategy:Dropdown({
+        Title = "File Action",
+        List = {"Delete", "Rename", "Export"},
+        Value = FileAction,
+        Callback = function(value)
+            local action = type(value) == "table" and value[1] or value
+            if action == FileAction or (action ~= "Delete" and action ~= "Rename" and action ~= "Export") then
+                return
+            end
+            ClearDeleteConfirmation()
+            FileAction = action
+            ShowFileAction()
+        end,
+    })
+
+    RenameInput = AutoStrategy:Textbox({
         Title = "New Strategy Name",
         Placeholder = "New name",
         ClearTextOnFocus = false,
     })
 
-    AutoStrategy:Button({
+    RenameStrategyButton = AutoStrategy:Button({
         Title = "Rename Selected Strategy",
         Desc = "Rename the selected file and keep its extension.",
         Text = "Rename",
@@ -998,6 +1029,53 @@ return function(Context)
             Notify("Deleted " .. GetFileName(path) .. ".", 4)
         end
     })
+
+    ExportStrategyButton = AutoStrategy:Button({
+        Title = "Export Strategy",
+        Text = "Copy Strategy",
+        Callback = function()
+            if FileOperationInProgress then
+                Notify("Wait for the current file operation to finish.", 4)
+                return
+            end
+
+            local path = SelectedStrategyFile
+            if type(path) ~= "string" or path == "" then
+                Notify("Select a strategy file to copy.", 4)
+                return
+            end
+
+            local copyToClipboard = type(setclipboard) == "function" and setclipboard
+                or type(toclipboard) == "function" and toclipboard
+            if not copyToClipboard then
+                Notify("Clipboard copying is not supported by this executor.", 5)
+                return
+            end
+            if type(readfile) ~= "function" then
+                Notify("File reading is not supported by this executor.", 5)
+                return
+            end
+
+            local listed, reason = IsListedStrategyFile(path)
+            if not listed then
+                Notify(reason, 5)
+                RefreshFiles()
+                return
+            end
+            local ok, content = pcall(readfile, path)
+            if not ok or type(content) ~= "string" then
+                Notify("Could not read " .. GetFileName(path) .. ".", 5)
+                return
+            end
+            local copied, result = pcall(copyToClipboard, content)
+            if not copied or result == false then
+                Notify("Could not copy " .. GetFileName(path) .. " to the clipboard.", 5)
+                return
+            end
+            Notify("Copied " .. GetFileName(path) .. " to the clipboard.", 4)
+        end,
+    })
+    ShowFileAction()
 
     local IgnoreAutoStrategyToggleCallbacks = 0
 
