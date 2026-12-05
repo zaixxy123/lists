@@ -106,11 +106,44 @@ return function(Context)
         return {pathName = "1", pathDistance = distance}
     end
 
+    local function GetBlissActivationGate(tower)
+        local gate = RuntimeGlobals.AutoProgressBlissGate
+        if type(gate) ~= "table" or gate.JobId ~= game.JobId then
+            gate = {JobId = game.JobId, InFlight = false, PendingUntil = 0}
+            RuntimeGlobals.AutoProgressBlissGate = gate
+        end
+        if gate.InFlight then return nil end
+
+        local trash = workspace:FindFirstChild("Trash")
+        if trash and trash:FindFirstChild("BlissOfFinality") then
+            gate.PendingUntil = 0
+            return nil
+        end
+        if os.clock() < gate.PendingUntil then return nil end
+
+        local rep = tower:FindFirstChild("TowerReplicator")
+        local attributes = rep and rep:FindFirstChild("Attributes")
+        local delay = tonumber(attributes and attributes:GetAttribute("BOF_ArrivalDelay")) or 4
+        local duration = tonumber(attributes and attributes:GetAttribute("BOF_ArrivalDuration")) or 0.5
+        gate.InFlight = true
+        gate.PendingUntil = os.clock() + math.max(delay + duration + 2, 2)
+        return gate
+    end
+
     local function ActivateSupport(tower, ability, data)
+        local blissGate
+        if ability == "Bliss of Finality" then
+            blissGate = GetBlissActivationGate(tower)
+            if not blissGate then return false end
+        end
         local ok, result = pcall(function()
             return rf:InvokeServer("Troops", "Abilities", "Activate",
                 {Troop=tower, Name=ability, Data=data or {}})
         end)
+        if blissGate then
+            blissGate.InFlight = false
+            if ok and result == false then blissGate.PendingUntil = 0 end
+        end
         return ok and result ~= false and result ~= nil
     end
     local function SupportDelay(seconds)
