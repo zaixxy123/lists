@@ -65,8 +65,8 @@ return function(Context)
 
     -- Tower support automation (per API instance).
     local HttpService = game:GetService("HttpService")
-    local TowerAutoFlags = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false}
-    local TowerAutoRunning = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false}
+    local TowerAutoFlags = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false, EmergencyOrder=false}
+    local TowerAutoRunning = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false, EmergencyOrder=false}
     local function SupportTowers(name, minLevel)
         local found = {}
         local folder = workspace:FindFirstChild("Towers")
@@ -81,10 +81,35 @@ return function(Context)
         end
         return found
     end
-    local function ActivateSupport(tower, ability)
+    local MechaPathState
+    local function GetEmergencyOrderData(tower)
+        local rep = tower:FindFirstChild("TowerReplicator")
+        local team = rep and rep:GetAttribute("Team")
+        if team == nil then return nil end
+
+        if not MechaPathState then
+            local ok, state = pcall(function()
+                return require(ReplicatedStorage.Shared.Modules.GameState)
+            end)
+            if not ok or type(state) ~= "table" or type(state.getPath) ~= "function" then
+                return nil
+            end
+            MechaPathState = state
+        end
+
+        local ok, path = pcall(MechaPathState.getPath, team, 1)
+        local distance = ok and path and tonumber(path.PathDistance)
+        if not distance or not (distance > 0 and distance < math.huge) then
+            return nil
+        end
+
+        return {pathName = "1", pathDistance = distance}
+    end
+
+    local function ActivateSupport(tower, ability, data)
         local ok, result = pcall(function()
             return rf:InvokeServer("Troops", "Abilities", "Activate",
-                {Troop=tower, Name=ability, Data={}})
+                {Troop=tower, Name=ability, Data=data or {}})
         end)
         return ok and result ~= false and result ~= nil
     end
@@ -211,7 +236,13 @@ return function(Context)
         end)
     end
 
+    local MechaAbilities = {
+        BlissOfFinality = {Name = "Bliss of Finality", Path = 1},
+        EmergencyOrder = {Name = "Emergency Order", Path = 2}
+    }
+
     local function StartSupportAuto(kind)
+        local mechaAbility = MechaAbilities[kind]
         if kind == "Commander" then
             StartCommanderChain()
             return
@@ -221,10 +252,10 @@ return function(Context)
         task.spawn(function()
             local index, lastUsed = 1, {}
             while TowerAutoFlags[kind] and IsStrategyRuntimeEnabled()
-                and (kind ~= "BlissOfFinality" or RuntimeGlobals.API1EquippedWatchVersion == watchVersion) do
+                and (not mechaAbility or RuntimeGlobals.API1EquippedWatchVersion == watchVersion) do
                 local name = kind == "DJ" and "DJ Booth" or kind
                 local minLevel = kind == "DJ" and 3 or 0
-                if kind == "BlissOfFinality" then
+                if mechaAbility then
                     name = "EvolvedMechaBase"
                     minLevel = 6
                 end
@@ -237,13 +268,19 @@ return function(Context)
                     local tower = towers[index]
                     index = index % #towers + 1
                     local now = os.clock()
-                    if kind == "BlissOfFinality" then
+                    if mechaAbility then
                         local rep = tower:FindFirstChild("TowerReplicator")
                         local state = GetDirectGameStateReplicator()
-                        if rep and tonumber(rep:GetAttribute("Path")) == 1
+                        if rep and tonumber(rep:GetAttribute("Path")) == mechaAbility.Path
                             and state and state:GetAttribute("GameStarted") == true
                             and state:GetAttribute("GameOver") ~= true then
-                            ActivateSupport(tower, "Bliss of Finality")
+                            local data = {}
+                            if mechaAbility.Path == 2 then
+                                data = GetEmergencyOrderData(tower)
+                            end
+                            if data then
+                                ActivateSupport(tower, mechaAbility.Name, data)
+                            end
                         end
                         task.wait(1)
                     elseif kind == "DJ" then
@@ -1424,17 +1461,21 @@ return function(Context)
                     TowerAutoFlags.Commander = equipped.Commander == true
                     TowerAutoFlags.DJ = equipped["DJ Booth"] == true
                     TowerAutoFlags.BlissOfFinality = equipped.EvolvedMechaBase == true
+                    TowerAutoFlags.EmergencyOrder = equipped.EvolvedMechaBase == true
                     TDS.HasMercenaryBase = equipped["Mercenary Base"] == true
                     if TowerAutoFlags.Commander then StartSupportAuto("Commander") end
                     if TowerAutoFlags.DJ then StartSupportAuto("DJ") end
                     if TowerAutoFlags.BlissOfFinality then StartSupportAuto("BlissOfFinality") end
+                    if TowerAutoFlags.EmergencyOrder then StartSupportAuto("EmergencyOrder") end
                     if TDS.HasMercenaryBase and TDS.AutoMercenaryEnabled ~= false then
                         TDS:Mercenary()
                     end
                 else
+                    TowerAutoFlags.EmergencyOrder = false
                     TowerAutoFlags.BlissOfFinality = false
                 end
             else
+                TowerAutoFlags.EmergencyOrder = false
                 TowerAutoFlags.BlissOfFinality = false
                 TowerAutoFlags.Commander = false
                 TowerAutoFlags.DJ = false
