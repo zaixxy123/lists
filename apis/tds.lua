@@ -59,10 +59,14 @@ return function(Context)
     TDS.HasVIP = HasVIP
 
 
+    RuntimeGlobals.API1EquippedWatchVersion =
+        (tonumber(RuntimeGlobals.API1EquippedWatchVersion) or 0) + 1
+    local watchVersion = RuntimeGlobals.API1EquippedWatchVersion
+
     -- Tower support automation (per API instance).
     local HttpService = game:GetService("HttpService")
-    local TowerAutoFlags = {Commander=false, DJ=false, Necromancer=false}
-    local TowerAutoRunning = {Commander=false, DJ=false, Necromancer=false}
+    local TowerAutoFlags = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false}
+    local TowerAutoRunning = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false}
     local function SupportTowers(name, minLevel)
         local found = {}
         local folder = workspace:FindFirstChild("Towers")
@@ -216,9 +220,14 @@ return function(Context)
         TowerAutoRunning[kind] = true
         task.spawn(function()
             local index, lastUsed = 1, {}
-            while TowerAutoFlags[kind] and IsStrategyRuntimeEnabled() do
+            while TowerAutoFlags[kind] and IsStrategyRuntimeEnabled()
+                and (kind ~= "BlissOfFinality" or RuntimeGlobals.API1EquippedWatchVersion == watchVersion) do
                 local name = kind == "DJ" and "DJ Booth" or kind
                 local minLevel = kind == "DJ" and 3 or 0
+                if kind == "BlissOfFinality" then
+                    name = "EvolvedMechaBase"
+                    minLevel = 6
+                end
                 local towers = SupportTowers(name, minLevel)
                 if #towers == 0 then
                     index = 1
@@ -228,7 +237,16 @@ return function(Context)
                     local tower = towers[index]
                     index = index % #towers + 1
                     local now = os.clock()
-                    if kind == "DJ" then
+                    if kind == "BlissOfFinality" then
+                        local rep = tower:FindFirstChild("TowerReplicator")
+                        local state = GetDirectGameStateReplicator()
+                        if rep and tonumber(rep:GetAttribute("Path")) == 1
+                            and state and state:GetAttribute("GameStarted") == true
+                            and state:GetAttribute("GameOver") ~= true then
+                            ActivateSupport(tower, "Bliss of Finality")
+                        end
+                        task.wait(1)
+                    elseif kind == "DJ" then
                         ActivateSupport(tower, "Drop The Beat")
                         task.wait(1)
                     else
@@ -1395,9 +1413,6 @@ return function(Context)
         return nil
     end
 
-    RuntimeGlobals.API1EquippedWatchVersion =
-        (tonumber(RuntimeGlobals.API1EquippedWatchVersion) or 0) + 1
-    local watchVersion = RuntimeGlobals.API1EquippedWatchVersion
     task.spawn(function()
         while RuntimeGlobals.API1EquippedWatchVersion == watchVersion do
             local state = GetDirectGameStateReplicator()
@@ -1408,14 +1423,19 @@ return function(Context)
                 if equipped then
                     TowerAutoFlags.Commander = equipped.Commander == true
                     TowerAutoFlags.DJ = equipped["DJ Booth"] == true
+                    TowerAutoFlags.BlissOfFinality = equipped.EvolvedMechaBase == true
                     TDS.HasMercenaryBase = equipped["Mercenary Base"] == true
                     if TowerAutoFlags.Commander then StartSupportAuto("Commander") end
                     if TowerAutoFlags.DJ then StartSupportAuto("DJ") end
+                    if TowerAutoFlags.BlissOfFinality then StartSupportAuto("BlissOfFinality") end
                     if TDS.HasMercenaryBase and TDS.AutoMercenaryEnabled ~= false then
                         TDS:Mercenary()
                     end
+                else
+                    TowerAutoFlags.BlissOfFinality = false
                 end
             else
+                TowerAutoFlags.BlissOfFinality = false
                 TowerAutoFlags.Commander = false
                 TowerAutoFlags.DJ = false
                 TDS.HasMercenaryBase = false
