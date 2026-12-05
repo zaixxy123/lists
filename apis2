@@ -1718,6 +1718,102 @@ equippedWatchGlobals.API2EquippedWatchVersion =
     (tonumber(equippedWatchGlobals.API2EquippedWatchVersion) or 0) + 1
 local equippedWatchVersion = equippedWatchGlobals.API2EquippedWatchVersion
 
+local MechaPathState
+local function GetEmergencyOrderData(tower)
+    local rep = tower:FindFirstChild("TowerReplicator")
+    local team = rep and rep:GetAttribute("Team")
+    if team == nil then return nil end
+
+    if not MechaPathState then
+        local ok, state = pcall(function()
+            return require(ReplicatedStorage.Shared.Modules.GameState)
+        end)
+        if not ok or type(state) ~= "table" or type(state.getPath) ~= "function" then
+            return nil
+        end
+        MechaPathState = state
+    end
+
+    local ok, path = pcall(MechaPathState.getPath, team, 1)
+    local distance = ok and path and tonumber(path.PathDistance)
+    if not distance or not (distance > 0 and distance < math.huge) then
+        return nil
+    end
+
+    return {pathName = "1", pathDistance = distance}
+end
+
+local function GetBlissActivationGate(tower)
+    local gate = equippedWatchGlobals.AutoProgressBlissGate
+    if type(gate) ~= "table" or gate.JobId ~= game.JobId then
+        gate = {JobId = game.JobId, InFlight = false, PendingUntil = 0}
+        equippedWatchGlobals.AutoProgressBlissGate = gate
+    end
+    if gate.InFlight then return nil end
+
+    local trash = workspace:FindFirstChild("Trash")
+    if trash and trash:FindFirstChild("BlissOfFinality") then
+        gate.PendingUntil = 0
+        return nil
+    end
+    if os.clock() < gate.PendingUntil then return nil end
+
+    local rep = tower:FindFirstChild("TowerReplicator")
+    local attributes = rep and rep:FindFirstChild("Attributes")
+    local delay = tonumber(attributes and attributes:GetAttribute("BOF_ArrivalDelay")) or 4
+    local duration = tonumber(attributes and attributes:GetAttribute("BOF_ArrivalDuration")) or 0.5
+    gate.InFlight = true
+    gate.PendingUntil = os.clock() + math.max(delay + duration + 2, 2)
+    return gate
+end
+
+local function ActivateMechaAbility(tower, ability, data)
+    local blissGate
+    if ability == "Bliss of Finality" then
+        blissGate = GetBlissActivationGate(tower)
+        if not blissGate then return false end
+    end
+    local ok, result = pcall(function()
+        return rf:InvokeServer("Troops", "Abilities", "Activate",
+            {Troop=tower, Name=ability, Data=data or {}})
+    end)
+    if blissGate then
+        blissGate.InFlight = false
+        if ok and result == false then blissGate.PendingUntil = 0 end
+    end
+    return ok and result ~= false and result ~= nil
+end
+local MechaAutomationRunning = false
+local function StartAutoMechaBase()
+    if MechaAutomationRunning then return end
+    MechaAutomationRunning = true
+    task.spawn(function()
+        while equippedWatchGlobals.API2EquippedWatchVersion == equippedWatchVersion
+            and TDS.HasEvolvedMechaBase == true and IsStrategyRuntimeEnabled() do
+            local state = GetDirectGameStateReplicator()
+            if state and state:GetAttribute("GameStarted") == true and state:GetAttribute("GameOver") ~= true then
+                for _, tower in ipairs(GetSupportTowers("EvolvedMechaBase", 6)) do
+                    if equippedWatchGlobals.API2EquippedWatchVersion ~= equippedWatchVersion
+                        or TDS.HasEvolvedMechaBase ~= true or not IsStrategyRuntimeEnabled() then break end
+                    local rep = tower:FindFirstChild("TowerReplicator")
+                    local path = rep and tonumber(rep:GetAttribute("Path"))
+                    if state:GetAttribute("GameOver") ~= true then
+                        if path == 1 then
+                            ActivateMechaAbility(tower, "Bliss of Finality")
+                        elseif path == 2 then
+                            local data = GetEmergencyOrderData(tower)
+                            if data then ActivateMechaAbility(tower, "Emergency Order", data) end
+                        end
+                    end
+                end
+            end
+            task.wait(1)
+        end
+        MechaAutomationRunning = false
+    end)
+end
+
+
 task.spawn(function()
     while equippedWatchGlobals.API2EquippedWatchVersion == equippedWatchVersion do
         local state = GetDirectGameStateReplicator()
@@ -1729,14 +1825,19 @@ task.spawn(function()
                 TDS.HasCommander = equipped.Commander == true
                 TDS.HasDJBooth = equipped["DJ Booth"] == true
                 TDS.HasMercenaryBase = equipped["Mercenary Base"] == true
+                TDS.HasEvolvedMechaBase = equipped.EvolvedMechaBase == true
                 if TDS.HasCommander then StartAutoCommanderChain() end
                 if TDS.HasDJBooth then StartAutoDJ() end
                 if TDS.HasMercenaryBase then StartAutoMercenary() end
+                if TDS.HasEvolvedMechaBase then StartAutoMechaBase() end
+            else
+                TDS.HasEvolvedMechaBase = false
             end
         else
             TDS.HasCommander = false
             TDS.HasDJBooth = false
             TDS.HasMercenaryBase = false
+            TDS.HasEvolvedMechaBase = false
         end
         task.wait(0.5)
     end
