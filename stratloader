@@ -105,6 +105,7 @@ return function(Context)
 
     local Saved = {
         Enabled = false,
+        RestartStrategy = true,
         AutoSkipStrategy = false,
         SelectedFile = ""
     }
@@ -130,6 +131,10 @@ return function(Context)
             if type(data.AutoStrategyEnabled) == "boolean" then
                 Saved.Enabled =
                     data.AutoStrategyEnabled
+            end
+
+            if type(data.AutoRestartStrategy) == "boolean" then
+                Saved.RestartStrategy = data.AutoRestartStrategy
             end
 
             if type(data.AutoStrategyAutoSkip) == "boolean" then
@@ -173,8 +178,7 @@ return function(Context)
             data.AutoStrategyEnabled =
                 Saved.Enabled == true
 
-            -- Retire the old restart setting: auto restart now follows Auto Strategy.
-            data.AutoRestartStrategy = nil
+            data.AutoRestartStrategy = Saved.RestartStrategy == true
 
             data.AutoStrategyAutoSkip =
                 Saved.AutoSkipStrategy == true
@@ -196,7 +200,7 @@ return function(Context)
     LoadSaved()
 
     Globals.AutoRestartStrategy =
-        Globals.AutoStrategyEnabled == true
+        Saved.RestartStrategy == true
     Globals.AutoStrategyAutoSkip =
         Saved.AutoSkipStrategy == true
     Globals.AutoStrategyForceAutoSkip =
@@ -811,7 +815,7 @@ return function(Context)
     end
 
     local FileOperationInProgress = false
-    local FileAction = "Delete"
+    local FileAction = "None"
     local RenameInput, RenameStrategyButton, ExportStrategyButton
 
     local function SetFileControlVisible(control, visible)
@@ -829,11 +833,11 @@ return function(Context)
 
     AutoStrategy:Dropdown({
         Title = "File Action",
-        List = {"Delete", "Rename", "Export"},
+        List = {"None", "Delete", "Rename", "Export"},
         Value = FileAction,
         Callback = function(value)
             local action = type(value) == "table" and value[1] or value
-            if action == FileAction or (action ~= "Delete" and action ~= "Rename" and action ~= "Export") then
+            if action == FileAction or (action ~= "None" and action ~= "Delete" and action ~= "Rename" and action ~= "Export") then
                 return
             end
             ClearDeleteConfirmation()
@@ -1109,7 +1113,6 @@ return function(Context)
 
     local function Stop()
         Globals.AutoStrategyEnabled = false
-        Globals.AutoRestartStrategy = false
         Globals.AutoStrategyStatus = nil
         Saved.Enabled = false
         PendingStrategyChange = false
@@ -1288,7 +1291,6 @@ return function(Context)
         end
 
         Globals.AutoStrategyEnabled = true
-        Globals.AutoRestartStrategy = true
         Saved.Enabled = true
         Saved.SelectedFile = path
         RunningStrategyFile = path
@@ -1331,7 +1333,6 @@ return function(Context)
                     end
 
                     Globals.AutoStrategyEnabled = false
-                    Globals.AutoRestartStrategy = false
                     Saved.Enabled = false
                     Save()
 
@@ -1784,9 +1785,13 @@ return function(Context)
         return true
     end
 
+    local function CanRestartStrategy()
+        return Globals.AutoStrategyEnabled == true and Globals.AutoRestartStrategy == true
+    end
+
     local function RematchAndRerun()
         if RestartInProgress
-            or Globals.AutoStrategyEnabled ~= true then
+            or not CanRestartStrategy() then
 
             return false
         end
@@ -1887,6 +1892,11 @@ return function(Context)
             or ((isDefeat or (rawHealth ~= nil and rawHealth <= 0)) and 0
             or (rawHealth or 0))
 
+        if not CanRestartStrategy() then
+            RestartInProgress = false
+            return false
+        end
+
         local won =
             health > 0
 
@@ -1906,13 +1916,14 @@ return function(Context)
                             :WaitForChild("GameManager")
                             :WaitForChild("RE:Rematch")
 
+                    if not CanRestartStrategy() then return false end
                     rematchEvent:FireServer()
 
                     local timeoutAt =
                         os.clock() + 30
 
                     repeat
-                        if Globals.AutoStrategyEnabled ~= true then
+                        if not CanRestartStrategy() then
 
                             return false
                         end
@@ -1946,13 +1957,14 @@ return function(Context)
                     os.clock() + 15
 
                 repeat
-                    if Globals.AutoStrategyEnabled ~= true then
+                    if not CanRestartStrategy() then
 
                         return false
                     end
 
                     pcall(function()
                         task.spawn(function()
+                            if not CanRestartStrategy() then return end
                             remoteFunction:InvokeServer(
                                 "Voting",
                                 "Skip"
@@ -2001,7 +2013,7 @@ return function(Context)
 
             RestartInProgress = false
 
-            if Globals.AutoStrategyEnabled == true then
+            if CanRestartStrategy() then
 
                 Notify(
                     "Auto Strategy rematch failed.",
@@ -2023,7 +2035,7 @@ return function(Context)
             false
 
         repeat
-            if Globals.AutoStrategyEnabled ~= true then
+            if not CanRestartStrategy() then
 
                 RestartInProgress = false
                 return false
@@ -2067,7 +2079,7 @@ return function(Context)
         -- Do NOT press Ready here. Start the strategy only once the
         -- Ready? prompt exists so the strategy's own TDS:Ready()
         -- handles the prompt at the correct point in the file.
-        if Globals.AutoStrategyEnabled == true then
+        if CanRestartStrategy() then
 
             Start()
         end
@@ -2096,6 +2108,10 @@ return function(Context)
                     )
                 end
 
+                return
+            end
+
+            if Globals.AutoRestartStrategy ~= true then
                 return
             end
 
@@ -2150,7 +2166,7 @@ return function(Context)
     AutoStrategyToggle =
         AutoStrategy:Toggle({
             Title = "Enable Auto Strategy",
-            Desc = "Runs the selected strategy and automatically rematches after wins or losses.",
+            Desc = "Runs the selected strategy.",
             Value = Saved.Enabled == true,
             Callback = function(value)
                 if IgnoreAutoStrategyToggleCallbacks > 0
@@ -2162,7 +2178,6 @@ return function(Context)
                 if value then
                     if not Start() then
                         Globals.AutoStrategyEnabled = false
-                        Globals.AutoRestartStrategy = false
                         Saved.Enabled = false
                         Save()
 
@@ -2196,6 +2211,25 @@ return function(Context)
                 end
             end
         })
+
+    AutoStrategy:Toggle({
+        Title = "Auto Restart Strategy",
+        Desc = "Automatically reruns the strategy after wins or losses.",
+        Value = Saved.RestartStrategy == true,
+        Callback = function(value)
+            Saved.RestartStrategy = value == true
+            Globals.AutoRestartStrategy = Saved.RestartStrategy
+            Save()
+
+            if CanRestartStrategy() and not PendingStrategyChange
+                and Globals.AutoFarmTransitionTarget == nil then
+                local rep = GetGameStateReplicator()
+                if rep and rep:GetAttribute("GameOver") == true then
+                    task.spawn(RematchAndRerun)
+                end
+            end
+        end
+    })
 
     AutoSkipStrategyToggle =
         AutoStrategy:Toggle({
