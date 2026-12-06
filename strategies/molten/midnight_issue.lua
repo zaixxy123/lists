@@ -3,7 +3,7 @@ TDS:Loadout("Soldier", "None", "None", "None", "None")
 TDS:Mode("Molten")
 TDS:GameInfo("Midnight Issue")
 
-TDS:VoteSkip()
+TDS:VoteSkip(1, 28)
 
 TDS:Place("Soldier", 22.09160614013672, 49.927406311035156, -14.031639099121094)
 TDS:Ready()
