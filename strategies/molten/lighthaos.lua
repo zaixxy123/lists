@@ -3,7 +3,7 @@ TDS:Loadout("Soldier", "None", "None", "None", "None")
 TDS:Mode("Molten")
 TDS:GameInfo("Lighthaos")
 
-TDS:VoteSkip()
+TDS:VoteSkip(1, 28)
 
 TDS:Place("Soldier", 0.06629514694213867, 0.9778295159339905, 8.714829444885254)
 TDS:Ready()
