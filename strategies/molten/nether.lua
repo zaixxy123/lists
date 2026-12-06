@@ -3,7 +3,7 @@ TDS:Loadout("Soldier", "None", "None", "None", "None")
 TDS:Mode("Molten")
 TDS:GameInfo("Nether")
 
-TDS:VoteSkip()
+TDS:VoteSkip(1, 28)
 
 TDS:Place("Soldier", -4.291633605957031, 0.9298133850097656, 5.357534408569336)
 TDS:Ready()
