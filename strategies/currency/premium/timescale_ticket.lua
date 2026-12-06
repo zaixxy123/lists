@@ -34,7 +34,6 @@ return {
         "ExplodingEnemies",
         "Limitation",
         "Fog",
-        "FlyingEnemies",
         "Broke",
         "SpeedyEnemies",
         "Quarantine",
