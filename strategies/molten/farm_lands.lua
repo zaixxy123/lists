@@ -3,7 +3,7 @@ TDS:Loadout("Soldier", "None", "None", "None", "None")
 TDS:Mode("Molten")
 TDS:GameInfo("Farm Lands")
 
-TDS:VoteSkip()
+TDS:VoteSkip(1, 28)
 
 TDS:Place("Soldier", -7.623896598815918, 0.999998152256012, 10.055557250976562)
 TDS:Ready()
