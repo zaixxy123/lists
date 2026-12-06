@@ -1288,7 +1288,7 @@ local function GetSupportTowers(
         if towerRep:IsA("Folder")
             and towerRep.Name == "TowerReplicator"
             and towerRep:GetAttribute("Name") == towerName
-            and towerRep:GetAttribute("OwnerId") == plr.UserId
+            and tonumber(towerRep:GetAttribute("OwnerId")) == plr.UserId
             and (
                 tonumber(
                     towerRep:GetAttribute(
@@ -1693,7 +1693,27 @@ function TDS:Loadout(...)
     )
 end
 
+local SupportUserTowerStore
 local function ReadEquippedSupportTowers()
+    if not SupportUserTowerStore then
+        local ok, store = pcall(function()
+            return require(ReplicatedStorage.Client.Interfaces.Stores.Game.UserTowerStore)
+        end)
+        if ok and type(store) == "table" and type(store.getState) == "function" then
+            SupportUserTowerStore = store
+        end
+    end
+    if SupportUserTowerStore then
+        local ok, state = pcall(SupportUserTowerStore.getState)
+        if ok and type(state) == "table" and type(state.equipped) == "table" then
+            local equipped = {}
+            for _, name in pairs(state.equipped) do
+                if type(name) == "string" then equipped[name] = true end
+            end
+            return equipped
+        end
+    end
+
     local reps = GetDirectStateReplicators()
     if not reps then return nil end
     for _, rep in ipairs(reps:GetChildren()) do
