@@ -297,7 +297,11 @@ local function GetProgressSnapshot()
     end
 
     -- Convert total XP with the same game module used by the main GUI.
-    local experienceLevel = GetLevelFromExperience()
+    local experienceLevel, totalXP, progressXP = GetLevelFromExperience()
+    snapshot.TotalXP = totalXP
+    snapshot.LevelXP = progressXP
+    snapshot.LevelXPRequired = progressXP ~= nil and AccountLevelModules.Experience
+        and AccountLevelModules.Experience(experienceLevel) or nil
     if experienceLevel ~= nil then
         snapshot.Level = experienceLevel
     elseif game.PlaceId == LOBBY_PLACE_ID then
@@ -3223,6 +3227,25 @@ local function BuildGenericEmbed(
         fields
 end
 
+local function BuildLevelProgressField(snapshot)
+    local level = tonumber(snapshot.Level)
+    local current = tonumber(snapshot.LevelXP)
+    local required = tonumber(snapshot.LevelXPRequired)
+    if not level or not current or not required or required <= 0
+        or level ~= level or current ~= current or required ~= required
+        or level == math.huge or current == math.huge or required == math.huge then
+        return nil
+    end
+    current = math.clamp(current, 0, required)
+    local ratio = current / required
+    local filled = math.floor(ratio * 10)
+    local bar = string.rep("▰", filled) .. string.rep("▱", 10 - filled)
+    return ("Level %s → Level %s\n%s **%.1f%%**\n%s / %s XP"):format(
+        FormatNumber(level), FormatNumber(level + 1), bar, ratio * 100,
+        FormatNumber(current), FormatNumber(required)
+    )
+end
+
 local function BuildEmbed(
     eventType,
     data
@@ -3320,6 +3343,15 @@ local function BuildEmbed(
             BuildGenericEmbed(
                 snapshot
             )
+    end
+
+    local levelProgress = BuildLevelProgressField(snapshot)
+    if levelProgress then
+        table.insert(fields, math.min(2, #fields + 1), {
+            name = "📈 Level Progress",
+            value = levelProgress,
+            inline = false
+        })
     end
 
     if tostring(
