@@ -30,15 +30,16 @@ local cursor = 0
 
 local function FastOpenEnabled(index)
     if index == 4 then return Globals.ClaimRewards == true and IsLobby() end
-    return Globals.AutoOpenConsumableCrates == true
+    return Globals.AutoOpenConsumableCrates == true and IsLobby()
 end
 
 local function StartFastOpens()
+    if not IsLobby() then return false end
     if Fast.Owner ~= owner then return false end
     if Fast.Connection and Fast.Connection.Connected then return true end
     Fast.Connection = RunService.Heartbeat:Connect(function()
         if Fast.Owner ~= owner then return end
-        if not Globals.AutoOpenConsumableCrates and not (Globals.ClaimRewards and IsLobby()) then
+        if not IsLobby() or (not Globals.AutoOpenConsumableCrates and not Globals.ClaimRewards) then
             Fast.Connection:Disconnect()
             return
         end
@@ -103,12 +104,12 @@ local function StartFastOpens()
 end
 
 function AutoCollect.IsCratesRunning()
-    return Globals.AutoOpenConsumableCrates == true and Fast.Owner == owner
+    return Globals.AutoOpenConsumableCrates == true and IsLobby() and Fast.Owner == owner
         and Fast.Connection ~= nil and Fast.Connection.Connected
 end
 
 function AutoCollect.StartCrates()
-    if Globals.AutoOpenConsumableCrates ~= true then return false end
+    if Globals.AutoOpenConsumableCrates ~= true or not IsLobby() then return false end
     local standalone = Globals.AutoOpenGradeCrates
     if type(standalone) == "table" then
         standalone.Enabled = false
@@ -128,17 +129,17 @@ QuestClaims.Owner = questOwner
 local questStore, questAdapter
 
 function AutoCollect.IsQuestsRunning()
-    return Globals.AutoClaimQuest == true and QuestClaims.Owner == questOwner
+    return Globals.AutoClaimQuest == true and IsLobby() and QuestClaims.Owner == questOwner
         and QuestClaims.Connection ~= nil and QuestClaims.Connection.Connected
 end
 
 function AutoCollect.StartQuests()
-    if Globals.AutoClaimQuest ~= true or QuestClaims.Owner ~= questOwner then return false end
+    if Globals.AutoClaimQuest ~= true or not IsLobby() or QuestClaims.Owner ~= questOwner then return false end
     if QuestClaims.Connection and QuestClaims.Connection.Connected then return true end
     local nextScan = 0
     QuestClaims.Connection = RunService.Heartbeat:Connect(function()
         if QuestClaims.Owner ~= questOwner then return end
-        if Globals.AutoClaimQuest ~= true then
+        if Globals.AutoClaimQuest ~= true or not IsLobby() then
             QuestClaims.Connection:Disconnect()
             return
         end
@@ -163,7 +164,7 @@ function AutoCollect.StartQuests()
         for _, records in pairs(state.groups) do
             if type(records) == "table" then
                 for _, record in pairs(records) do
-                    if QuestClaims.InFlight >= 4 or Globals.AutoClaimQuest ~= true then return end
+                    if QuestClaims.InFlight >= 4 or Globals.AutoClaimQuest ~= true or not IsLobby() then return end
                     local id = type(record) == "table" and record.id
                     if type(id) == "string" and not QuestClaims.Pending[id]
                         and os.clock() >= (QuestClaims.RetryAt[id] or 0) then
@@ -195,11 +196,11 @@ function AutoCollect.Start()
     task.spawn(function()
         pcall(function()
             local network = ReplicatedStorage:WaitForChild("Network")
-            if Globals.ClaimRewards then
+            if Globals.ClaimRewards and IsLobby() then
                 local playtimeRewards = network:WaitForChild("PlaytimeRewards")
                 local claimReward = playtimeRewards:WaitForChild("RF:ClaimReward")
                 for i = 1, 6 do
-                    if not Globals.ClaimRewards then
+                    if not Globals.ClaimRewards or not IsLobby() then
                         break
                     end
                     claimReward:InvokeServer(i)
@@ -207,7 +208,7 @@ function AutoCollect.Start()
                 end
             end
 
-            if Globals.ClaimRewards then
+            if Globals.ClaimRewards and IsLobby() then
                 local dailySpin = network:FindFirstChild("DailySpin")
                 local redeemReward = dailySpin and dailySpin:FindFirstChild("RF:RedeemReward")
                 if redeemReward then
