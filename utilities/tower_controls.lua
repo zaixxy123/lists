@@ -13,7 +13,12 @@ function TowerControls.New(context)
 
     function self:Refresh()
         local strategyIndices = {}
-        for index, model in pairs(context.GetStrategyTowers and context.GetStrategyTowers() or {}) do
+        local strategyTowers = {}
+        if type(context.GetStrategyTowers) == "function" then
+            local ok, towers = pcall(context.GetStrategyTowers)
+            if ok and type(towers) == "table" then strategyTowers = towers end
+        end
+        for index, model in pairs(strategyTowers) do
             if type(index) == "number" and index >= 1 and index % 1 == 0 then
                 strategyIndices[model] = index
                 nextIndex = math.max(nextIndex, index)
