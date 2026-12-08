@@ -15,40 +15,117 @@ function AutoCollect.IsRunning()
     return running
 end
 
-function AutoCollect.Start()
-    if running or not Globals.ClaimRewards or not IsLobby() then
-        return false
+local RunService = game:GetService("RunService")
+local Fast = Globals.AutoCollectFastOpenState
+if type(Fast) ~= "table" or Fast.JobId ~= game.JobId then
+    Fast = {JobId = game.JobId, Pending = {}, RetryAt = {}, InFlight = 0}
+    Globals.AutoCollectFastOpenState = Fast
+end
+if Fast.Connection then Fast.Connection:Disconnect() end
+local owner = {}
+Fast.Owner = owner
+local inventoryStore
+local grades = {"High Grade", "Mid Grade", "Low Grade"}
+local cursor = 0
+
+local function FastOpenEnabled(index)
+    if index == 4 then return Globals.ClaimRewards == true and IsLobby() end
+    return Globals.AutoOpenConsumableCrates == true
+end
+
+local function StartFastOpens()
+    if Fast.Owner ~= owner then return false end
+    if Fast.Connection and Fast.Connection.Connected then return true end
+    Fast.Connection = RunService.Heartbeat:Connect(function()
+        if Fast.Owner ~= owner then return end
+        if not Globals.AutoOpenConsumableCrates and not (Globals.ClaimRewards and IsLobby()) then
+            Fast.Connection:Disconnect()
+            return
+        end
+        if Fast.InFlight >= 64 then return end
+        local stock = {}
+        if Globals.AutoOpenConsumableCrates then
+            if not inventoryStore then
+                local ok, store = pcall(function()
+                    return require(ReplicatedStorage.Client.Interfaces.Stores.Shared.InventoryStore)
+                end)
+                if ok and type(store) == "table" and type(store.getState) == "function" then
+                    inventoryStore = store
+                end
+            end
+            if inventoryStore then
+                local ok, state = pcall(inventoryStore.getState)
+                if ok and type(state) == "table" and type(state.crates) == "table" then
+                    stock = state.crates
+                end
+            end
+        end
+        local network = ReplicatedStorage:FindFirstChild("Network")
+        local dailySpin = network and network:FindFirstChild("DailySpin")
+        local spinRemote = dailySpin and dailySpin:FindFirstChild("RF:RedeemSpin")
+        local tickets = Player:FindFirstChild("SpinTickets")
+        local crateRemote = ReplicatedStorage:FindFirstChild("RemoteFunction")
+        local counts = {
+            tonumber(stock[grades[1]]) or 0,
+            tonumber(stock[grades[2]]) or 0,
+            tonumber(stock[grades[3]]) or 0,
+            tonumber(tickets and tickets.Value) or 0
+        }
+        while Fast.Owner == owner and Fast.InFlight < 64 do
+            local selected
+            for _ = 1, 4 do
+                cursor = cursor % 4 + 1
+                if FastOpenEnabled(cursor) and counts[cursor] > (Fast.Pending[cursor] or 0)
+                    and os.clock() >= (Fast.RetryAt[cursor] or 0)
+                    and (cursor == 4 and spinRemote or cursor ~= 4 and crateRemote) then
+                    selected = cursor
+                    break
+                end
+            end
+            if not selected then break end
+            local index = selected
+            local remote = index == 4 and spinRemote or crateRemote
+            counts[index] -= 1
+            Fast.Pending[index] = (Fast.Pending[index] or 0) + 1
+            Fast.InFlight += 1
+            task.spawn(function()
+                local ok, result = pcall(function()
+                    if index == 4 then return remote:InvokeServer() end
+                    return remote:InvokeServer("Inventory", "Open", "Crate", grades[index])
+                end)
+                Fast.Pending[index] -= 1
+                Fast.InFlight -= 1
+                if not ok or result == false then Fast.RetryAt[index] = os.clock() + 1 end
+            end)
+        end
+    end)
+    return true
+end
+
+function AutoCollect.IsCratesRunning()
+    return Globals.AutoOpenConsumableCrates == true and Fast.Owner == owner
+        and Fast.Connection ~= nil and Fast.Connection.Connected
+end
+
+function AutoCollect.StartCrates()
+    if Globals.AutoOpenConsumableCrates ~= true then return false end
+    local standalone = Globals.AutoOpenGradeCrates
+    if type(standalone) == "table" then
+        standalone.Enabled = false
+        if standalone.Connection then standalone.Connection:Disconnect() end
     end
+    return StartFastOpens()
+end
+
+function AutoCollect.Start()
+    if not Globals.ClaimRewards or not IsLobby() then return false end
+    StartFastOpens()
+    if running then return false end
 
     running = true
     task.spawn(function()
         pcall(function()
             local network = ReplicatedStorage:WaitForChild("Network")
-            local spinTickets = Player:WaitForChild("SpinTickets", 15)
-            if spinTickets and spinTickets.Value > 0 then
-                local dailySpin = network:WaitForChild("DailySpin", 5)
-                local redeemSpin = dailySpin and dailySpin:WaitForChild("RF:RedeemSpin", 5)
-                if redeemSpin then
-                    local maxAttempts = math.max(0, math.floor(tonumber(spinTickets.Value) or 0))
-                    for _ = 1, maxAttempts do
-                        if not Globals.ClaimRewards or not IsLobby() or spinTickets.Value <= 0 then
-                            break
-                        end
-                        local before = spinTickets.Value
-                        local ok = pcall(function()
-                            redeemSpin:InvokeServer()
-                        end)
-                        if not ok then
-                            break
-                        end
-                        task.wait(0.2)
-                        if spinTickets.Value >= before then
-                            break
-                        end
-                    end
-                end
-            end
-
             if Globals.ClaimRewards then
                 local playtimeRewards = network:WaitForChild("PlaytimeRewards")
                 local claimReward = playtimeRewards:WaitForChild("RF:ClaimReward")
@@ -201,3 +278,4 @@ end
 
 
 return AutoCollect
+
