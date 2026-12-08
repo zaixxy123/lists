@@ -223,46 +223,57 @@ local function ReadDirectStat(name)
     return nil
 end
 
--- The live level shown by Level can lag during matches. Treat it as the
--- baseline for accumulated Experience, not as the final account level.
-local function GetXPForNextAccountLevel(nextLevel)
-    if nextLevel > 40 then
-        return math.floor(260 + nextLevel * 1.5 + 0.5)
-    elseif nextLevel > 10 then
-        return nextLevel * 8
-    end
-    return math.floor(45 + nextLevel * 3.5 + 0.5)
-end
-
+-- Use the game's XP costs: Experience(level) advances level to level + 1.
+local AccountLevelModules = {}
 local function GetLevelFromExperience()
-    local levelValue = LocalPlayer:FindFirstChild("Level")
-    local experienceValue = LocalPlayer:FindFirstChild("Experience")
-    if not levelValue or not experienceValue then
-        return nil
-    end
-
-    local baseLevel = tonumber(levelValue.Value)
-    local experience = tonumber(experienceValue.Value)
-    if not baseLevel or baseLevel < 0 or not experience or experience < 0 then
-        return nil
-    end
-
-    baseLevel = math.floor(baseLevel)
-    local totalXP = experience
-    for i = 1, baseLevel do
-        totalXP += GetXPForNextAccountLevel(i)
-    end
-
-    local level = 0
-    while level < 100000 do
-        local required = GetXPForNextAccountLevel(level + 1)
-        if totalXP < required then
-            return level
+    if not AccountLevelModules.Store or not AccountLevelModules.Experience then
+        local identity = type(getthreadidentity) == "function" and getthreadidentity() or nil
+        local canSetIdentity = identity ~= nil and type(setthreadidentity) == "function"
+        local ok, store, experience = pcall(function()
+            if canSetIdentity then setthreadidentity(2) end
+            return require(ReplicatedStorage.Client.Interfaces.Stores.Shared.PlayerStatsStore),
+                require(ReplicatedStorage.Shared.Modules.Experience)
+        end)
+        if canSetIdentity then setthreadidentity(identity) end
+        if ok and type(store) == "table" and type(store.getState) == "function"
+            and type(experience) == "function" then
+            AccountLevelModules.Store = store
+            AccountLevelModules.Experience = experience
         end
-        totalXP -= required
+    end
+
+    local reportedLevel, progressXP
+    if AccountLevelModules.Store then
+        local ok, state = pcall(AccountLevelModules.Store.getState)
+        if ok and type(state) == "table" then
+            reportedLevel, progressXP = tonumber(state.level), tonumber(state.experience)
+        end
+    end
+    if not reportedLevel then
+        local levelObject = LocalPlayer:FindFirstChild("Level")
+        local xpObject = LocalPlayer:FindFirstChild("Experience")
+        reportedLevel = levelObject and tonumber(levelObject.Value)
+        progressXP = xpObject and tonumber(xpObject.Value)
+    end
+    if not reportedLevel or reportedLevel ~= reportedLevel or reportedLevel < 0
+        or reportedLevel >= 100000 then return nil end
+    reportedLevel = math.floor(reportedLevel)
+    if not progressXP or progressXP ~= progressXP or progressXP < 0 or progressXP == math.huge
+        or not AccountLevelModules.Experience then return reportedLevel end
+
+    local requiredXP = AccountLevelModules.Experience
+    local totalXP = progressXP
+    for level = 0, reportedLevel - 1 do
+        totalXP += requiredXP(level)
+    end
+    local level, remainingXP = 0, totalXP
+    while level < 100000 do
+        local cost = requiredXP(level)
+        if remainingXP < cost then return level, totalXP, remainingXP end
+        remainingXP -= cost
         level += 1
     end
-    return level
+    return reportedLevel
 end
 
 local function GetProgressSnapshot()
@@ -285,7 +296,7 @@ local function GetProgressSnapshot()
         end
     end
 
-    -- Calculate the current level in both lobby and matches, even before GameOver.
+    -- Convert total XP with the same game module used by the main GUI.
     local experienceLevel = GetLevelFromExperience()
     if experienceLevel ~= nil then
         snapshot.Level = experienceLevel
