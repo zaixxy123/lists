@@ -3227,6 +3227,52 @@ local function BuildGenericEmbed(
         fields
 end
 
+local function ReadSkillTreeProgress()
+    local identity = type(getthreadidentity) == "function" and getthreadidentity() or nil
+    local canSetIdentity = identity ~= nil and type(setthreadidentity) == "function"
+    local ok, result = pcall(function()
+        if canSetIdentity then setthreadidentity(2) end
+        local cache = require(ReplicatedStorage.Client.Modules.Cache)("MigratedSkills.Data")
+        local skills = require(ReplicatedStorage.Shared.Data.Skills)
+        local enums = require(ReplicatedStorage.Shared.Modules.Enum)
+        local data = cache:GetValue()
+        if type(data) ~= "table" then
+            data = cache:Get():timeout(5):expect()
+        end
+        if type(data) ~= "table" or type(skills.nodes) ~= "table" then return nil end
+        local progress = {Current = 0, Maximum = 0, Maxed = 0, Count = 0}
+        for name, id in pairs(enums.SkillTreeNode) do
+            local node = skills.nodes[id]
+            if node then
+                local cap = tonumber(node.skillLevelCap)
+                if not cap or cap ~= cap or cap < 1 or cap == math.huge then return nil end
+                cap = math.floor(cap)
+                local level = tonumber(data[name]) or 0
+                if level ~= level then level = 0 end
+                level = math.clamp(math.floor(level), 0, cap)
+                progress.Current += level
+                progress.Maximum += cap
+                progress.Count += 1
+                if level >= cap then progress.Maxed += 1 end
+            end
+        end
+        return progress.Count > 0 and progress or nil
+    end)
+    if canSetIdentity then setthreadidentity(identity) end
+    return ok and result or nil
+end
+
+local function BuildSkillProgressField(progress)
+    if not progress or progress.Maximum <= 0 then return nil end
+    local ratio = math.clamp(progress.Current / progress.Maximum, 0, 1)
+    local filled = math.floor(ratio * 10)
+    local bar = string.rep("▰", filled) .. string.rep("▱", 10 - filled)
+    return ("%s **%.1f%%**\n%s / %s upgrades\n%s / %s skills maxed"):format(
+        bar, ratio * 100, FormatNumber(progress.Current), FormatNumber(progress.Maximum),
+        FormatNumber(progress.Maxed), FormatNumber(progress.Count)
+    )
+end
+
 local function BuildLevelProgressField(snapshot)
     local level = tonumber(snapshot.Level)
     local current = tonumber(snapshot.LevelXP)
@@ -3350,6 +3396,15 @@ local function BuildEmbed(
         table.insert(fields, math.min(2, #fields + 1), {
             name = "📈 Level Progress",
             value = levelProgress,
+            inline = false
+        })
+    end
+
+    local skillProgress = BuildSkillProgressField(ReadSkillTreeProgress())
+    if skillProgress then
+        table.insert(fields, math.min(levelProgress and 3 or 2, #fields + 1), {
+            name = "🌳 Skill Tree Progress",
+            value = skillProgress,
             inline = false
         })
     end
