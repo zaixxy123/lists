@@ -1738,8 +1738,8 @@ local function BuildAutoWinsEmbed(data)
     AddField(fields, "Latest Result", ({win = "Win", loss = "Loss"})[result] or "Unavailable", true)
     AddField(fields, "Total Wins", FormatNumber(stats.Wins), true)
     AddField(fields, "Total Losses", FormatNumber(stats.Losses), true)
-    AddField(fields, "Current Win Ratio", stats.Losses > 0
-        and string.format("%.2f", stats.Wins / stats.Losses) or "N/A", true)
+    AddField(fields, "Current Win Ratio",
+        string.format("%.2f", stats.Wins / math.max(stats.Losses, 1)), true)
     return {
         title = "Auto Farm Wins",
         description = "||" .. LocalPlayer.Name .. "||",
