@@ -3403,7 +3403,7 @@ local function BuildEmbed(
     local skillProgress = BuildSkillProgressField(ReadSkillTreeProgress())
     if skillProgress then
         table.insert(fields, math.min(levelProgress and 3 or 2, #fields + 1), {
-            name = "🌳 Skill Tree Progress",
+            name = "⚕️ Skill Tree Progress",
             value = skillProgress,
             inline = false
         })
