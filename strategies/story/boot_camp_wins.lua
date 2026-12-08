@@ -95,7 +95,12 @@ return function(Context)
 
         setStatus("Auto Farm Wins - Boot Camp")
         local ok, err = pcall(function()
-            local TDS = loadstring(game:HttpGet(root .. "apis2"))()
+            local TDS
+            if type(Context.GetTDS) == "function" then
+                TDS = Context.GetTDS()
+            else
+                TDS = loadstring(game:HttpGet(root .. "apis2"))()
+            end
             if not active(token) then return end
             local strategy = game:HttpGet(root .. "strategies/story/boot_camp.lua")
             if not active(token) then return end
