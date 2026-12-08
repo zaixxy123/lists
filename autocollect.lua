@@ -117,6 +117,75 @@ function AutoCollect.StartCrates()
     return StartFastOpens()
 end
 
+local QuestClaims = Globals.AutoCollectQuestClaimState
+if type(QuestClaims) ~= "table" or QuestClaims.JobId ~= game.JobId then
+    QuestClaims = {JobId = game.JobId, Pending = {}, RetryAt = {}, InFlight = 0}
+    Globals.AutoCollectQuestClaimState = QuestClaims
+end
+if QuestClaims.Connection then QuestClaims.Connection:Disconnect() end
+local questOwner = {}
+QuestClaims.Owner = questOwner
+local questStore, questAdapter
+
+function AutoCollect.IsQuestsRunning()
+    return Globals.AutoClaimQuest == true and QuestClaims.Owner == questOwner
+        and QuestClaims.Connection ~= nil and QuestClaims.Connection.Connected
+end
+
+function AutoCollect.StartQuests()
+    if Globals.AutoClaimQuest ~= true or QuestClaims.Owner ~= questOwner then return false end
+    if QuestClaims.Connection and QuestClaims.Connection.Connected then return true end
+    local nextScan = 0
+    QuestClaims.Connection = RunService.Heartbeat:Connect(function()
+        if QuestClaims.Owner ~= questOwner then return end
+        if Globals.AutoClaimQuest ~= true then
+            QuestClaims.Connection:Disconnect()
+            return
+        end
+        if os.clock() < nextScan then return end
+        nextScan = os.clock() + 1
+        if not questStore or not questAdapter then
+            local ok, store, adapter = pcall(function()
+                return require(ReplicatedStorage.Client.Interfaces.Stores.Shared.QuestStore),
+                    require(ReplicatedStorage.Shared.Data.Quests.ClientAdapter)
+            end)
+            if not ok or type(store) ~= "table" or type(store.getState) ~= "function"
+                or type(adapter) ~= "table" or type(adapter.isClaimable) ~= "function" then return end
+            questStore, questAdapter = store, adapter
+        end
+        local network = ReplicatedStorage:FindFirstChild("Network")
+        local quests = network and network:FindFirstChild("Quests")
+        local claim = quests and quests:FindFirstChild("RF:ClaimQuest")
+        if not claim then return end
+        local ok, snapshot = pcall(questStore.getState)
+        local state = ok and type(snapshot) == "table" and snapshot.State
+        if type(state) ~= "table" or type(state.groups) ~= "table" then return end
+        for _, records in pairs(state.groups) do
+            if type(records) == "table" then
+                for _, record in pairs(records) do
+                    if QuestClaims.InFlight >= 4 or Globals.AutoClaimQuest ~= true then return end
+                    local id = type(record) == "table" and record.id
+                    if type(id) == "string" and not QuestClaims.Pending[id]
+                        and os.clock() >= (QuestClaims.RetryAt[id] or 0) then
+                        local valid, ready = pcall(questAdapter.isClaimable, record)
+                        if valid and ready then
+                            QuestClaims.Pending[id] = true
+                            QuestClaims.InFlight += 1
+                            task.spawn(function()
+                                pcall(function() claim:InvokeServer(id) end)
+                                QuestClaims.Pending[id] = nil
+                                QuestClaims.InFlight -= 1
+                                QuestClaims.RetryAt[id] = os.clock() + 5
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return true
+end
+
 function AutoCollect.Start()
     if not Globals.ClaimRewards or not IsLobby() then return false end
     StartFastOpens()
