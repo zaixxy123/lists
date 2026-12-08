@@ -22,7 +22,6 @@ return function(Context)
     local plr = Context.plr
     local rf = Context.rf
     local ReplicatedStorage = Context.ReplicatedStorage
-    local StrategyConfig = Context.StrategyConfig
 
     local ProtectedNoop = Context.ProtectedNoop
     local IsStrategyRuntimeEnabled = Context.IsStrategyRuntimeEnabled
@@ -62,300 +61,13 @@ return function(Context)
 
     RuntimeGlobals.API1EquippedWatchVersion =
         (tonumber(RuntimeGlobals.API1EquippedWatchVersion) or 0) + 1
-    local watchVersion = RuntimeGlobals.API1EquippedWatchVersion
 
-    -- Tower support automation (per API instance).
-    local HttpService = game:GetService("HttpService")
-    local TowerAutoFlags = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false, EmergencyOrder=false}
-    local TowerAutoRunning = {Commander=false, DJ=false, Necromancer=false, BlissOfFinality=false, EmergencyOrder=false}
-    local function SupportTowers(name, minLevel)
-        local found = {}
-        local folder = workspace:FindFirstChild("Towers")
-        if not folder then return found end
-        for _, rep in ipairs(folder:GetDescendants()) do
-            if rep:IsA("Folder") and rep.Name == "TowerReplicator"
-                and rep:GetAttribute("Name") == name
-                and tonumber(rep:GetAttribute("OwnerId")) == plr.UserId
-                and (tonumber(rep:GetAttribute("Upgrade")) or 0) >= minLevel then
-                table.insert(found, rep.Parent)
-            end
-        end
-        return found
-    end
-    local MechaPathState
-    local function GetEmergencyOrderData(tower)
-        local rep = tower:FindFirstChild("TowerReplicator")
-        local team = rep and rep:GetAttribute("Team")
-        if team == nil then return nil end
-
-        if not MechaPathState then
-            local ok, state = pcall(function()
-                return require(ReplicatedStorage.Shared.Modules.GameState)
-            end)
-            if not ok or type(state) ~= "table" or type(state.getPath) ~= "function" then
-                return nil
-            end
-            MechaPathState = state
-        end
-
-        local ok, path = pcall(MechaPathState.getPath, team, 1)
-        local distance = ok and path and tonumber(path.PathDistance)
-        if not distance or not (distance > 0 and distance < math.huge) then
-            return nil
-        end
-
-        return {pathName = "1", pathDistance = distance}
-    end
-
-    local function GetBlissActivationGate(tower)
-        local gate = RuntimeGlobals.AutoProgressBlissGate
-        if type(gate) ~= "table" or gate.JobId ~= game.JobId then
-            gate = {JobId = game.JobId, InFlight = false, PendingUntil = 0}
-            RuntimeGlobals.AutoProgressBlissGate = gate
-        end
-        if gate.InFlight then return nil end
-
-        local trash = workspace:FindFirstChild("Trash")
-        if trash and trash:FindFirstChild("BlissOfFinality") then
-            gate.PendingUntil = 0
-            return nil
-        end
-        if os.clock() < gate.PendingUntil then return nil end
-
-        local rep = tower:FindFirstChild("TowerReplicator")
-        local attributes = rep and rep:FindFirstChild("Attributes")
-        local delay = tonumber(attributes and attributes:GetAttribute("BOF_ArrivalDelay")) or 4
-        local duration = tonumber(attributes and attributes:GetAttribute("BOF_ArrivalDuration")) or 0.5
-        gate.InFlight = true
-        gate.PendingUntil = os.clock() + math.max(delay + duration + 2, 2)
-        return gate
-    end
-
-    local function ActivateSupport(tower, ability, data)
-        local blissGate
-        if ability == "Bliss of Finality" then
-            blissGate = GetBlissActivationGate(tower)
-            if not blissGate then return false end
-        end
-        local ok, result = pcall(function()
-            return rf:InvokeServer("Troops", "Abilities", "Activate",
-                {Troop=tower, Name=ability, Data=data or {}})
-        end)
-        if blissGate then
-            blissGate.InFlight = false
-            if ok and result == false then blissGate.PendingUntil = 0 end
-        end
-        return ok and result ~= false and result ~= nil
-    end
-    local function SupportDelay(seconds)
-        local pg = plr:FindFirstChild("PlayerGui")
-        local hotbar = pg and pg:FindFirstChild("ReactUniversalHotbar")
-        local frame = hotbar and hotbar:FindFirstChild("Frame")
-        local scale = frame and frame:FindFirstChild("timescale")
-        if scale and scale.Visible then
-            local lock = scale:FindFirstChild("Lock")
-            if lock and not lock.Visible then return seconds / 2 end
-        end
-        return seconds
-    end
-    local function CountNecroGraves(rep)
-        local store = rep and rep:FindFirstChild("GraveStone")
-        if not store then return 0, 0 end
-        local max = tonumber(store:GetAttribute("Max_Graves"))
-            or tonumber(rep:GetAttribute("Max_Graves"))
-        local level = tonumber(rep:GetAttribute("Upgrade")) or 0
-        if not max or max < 2 then
-            max = level >= 4 and 9 or (level >= 2 and 6 or 3)
-        end
-        local count = 0
-        for key, value in pairs(store:GetAttributes()) do
-            if type(key) == "string" and #key > 20 then
-                if tostring(value):find("Destroy") then
-                    store:SetAttribute(key, nil)
-                else
-                    count += 1
-                end
-            end
-        end
-        return count, max
-    end
-
-    -- Server-tick Commander chain with per-tower ammo checks and failed-cast retry.
-    local CommanderChainModules
-    local function GetCommanderChainModules()
-        if CommanderChainModules then return CommanderChainModules end
-        local ok, gameState, ticks, ammoStore = pcall(function()
-            return require(ReplicatedStorage.Shared.Modules.GameState),
-                require(ReplicatedStorage.Shared.Modules.ServerTicks),
-                require(ReplicatedStorage.Client.Interfaces.Stores.Game.AbilityAmmoStore)
-        end)
-        if ok and type(gameState) == "table"
-            and type(ticks) == "table" and type(ticks.getTime) == "function"
-            and type(ammoStore) == "table" and type(ammoStore.getState) == "function" then
-            CommanderChainModules = {GameState=gameState, Ticks=ticks, Ammo=ammoStore}
-        end
-        return CommanderChainModules
-    end
-
-    local function StartCommanderChain()
-        if TowerAutoRunning.Commander or not TowerAutoFlags.Commander then return end
-        TowerAutoRunning.Commander = true
-        task.spawn(function()
-            local readyAt = setmetatable({}, {__mode = "k"})
-            local retryAt = setmetatable({}, {__mode = "k"})
-            local nextCast = 0
-            local lastTower
-            local previousTime
-            local wasStarted = false
-            while TowerAutoFlags.Commander and IsStrategyRuntimeEnabled() do
-                local modules = GetCommanderChainModules()
-                if modules then
-                    local okTime, now = pcall(modules.Ticks.getTime)
-                    local started = modules.GameState.GameStarted == true
-                    if okTime and type(now) == "number" then
-                        if (previousTime and now < previousTime - 1)
-                            or (started and not wasStarted) then
-                            table.clear(readyAt)
-                            table.clear(retryAt)
-                            nextCast = 0
-                            lastTower = nil
-                        end
-                        previousTime, wasStarted = now, started
-                        if started and not modules.GameState.GameOver and now >= nextCast then
-                            local towers = SupportTowers("Commander", 2)
-                            table.sort(towers, function(a, b)
-                                local aRep = a:FindFirstChild("TowerReplicator")
-                                local bRep = b:FindFirstChild("TowerReplicator")
-                                return (tonumber(aRep and aRep:GetAttribute("CreatedAt")) or 0)
-                                    < (tonumber(bRep and bRep:GetAttribute("CreatedAt")) or 0)
-                            end)
-                            local ammoOK, ammo = pcall(modules.Ammo.getState)
-                            ammo = ammoOK and type(ammo) == "table" and ammo or {}
-                            local start = table.find(towers, lastTower) or 0
-                            for offset = 1, #towers do
-                                local tower = towers[(start + offset - 1) % #towers + 1]
-                                local uid = tower:GetAttribute("TowerUID")
-                                local status = uid and ammo["Call Of Arms" .. tostring(uid)]
-                                local hasCharge = not status or status.ammo == nil
-                                    or (tonumber(status.ammo) or 0) > 0
-                                if hasCharge and now >= (readyAt[tower] or 0)
-                                    and os.clock() >= (retryAt[tower] or 0) then
-                                    local rep = tower:FindFirstChild("TowerReplicator")
-                                    if rep and (tonumber(rep:GetAttribute("Upgrade")) or 0) >= 4
-                                        and getgenv().SupportCaravan ~= false then
-                                        ActivateSupport(tower, "Support Caravan")
-                                    end
-                                    local ok, accepted = pcall(function()
-                                        return rf:InvokeServer("Troops", "Abilities", "Activate", {
-                                            Troop = tower, Name = "Call Of Arms", Data = {}
-                                        })
-                                    end)
-                                    if ok and accepted == true then
-                                        local castTime = modules.Ticks.getTime()
-                                        readyAt[tower] = castTime + 30
-                                        nextCast = castTime + 10
-                                        lastTower = tower
-                                    else
-                                        retryAt[tower] = os.clock() + 1
-                                    end
-                                    break
-                                end
-                            end
-                        end
-                    end
-                end
-                task.wait(0.05)
-            end
-            TowerAutoRunning.Commander = false
-        end)
-    end
-
-    local MechaAbilities = {
-        BlissOfFinality = {Name = "Bliss of Finality", Path = 1},
-        EmergencyOrder = {Name = "Emergency Order", Path = 2}
-    }
-
-    local function StartSupportAuto(kind)
-        local mechaAbility = MechaAbilities[kind]
-        if kind == "Commander" then
-            StartCommanderChain()
-            return
-        end
-        if TowerAutoRunning[kind] or not TowerAutoFlags[kind] then return end
-        TowerAutoRunning[kind] = true
-        task.spawn(function()
-            local index, lastUsed = 1, {}
-            while TowerAutoFlags[kind] and IsStrategyRuntimeEnabled()
-                and (not mechaAbility or RuntimeGlobals.API1EquippedWatchVersion == watchVersion) do
-                local name = kind == "DJ" and "DJ Booth" or kind
-                local minLevel = kind == "DJ" and 3 or 0
-                if mechaAbility then
-                    name = "EvolvedMechaBase"
-                    minLevel = 6
-                end
-                local towers = SupportTowers(name, minLevel)
-                if #towers == 0 then
-                    index = 1
-                    task.wait(0.3)
-                else
-                    if index > #towers then index = 1 end
-                    local tower = towers[index]
-                    index = index % #towers + 1
-                    local now = os.clock()
-                    if mechaAbility then
-                        local rep = tower:FindFirstChild("TowerReplicator")
-                        local state = GetDirectGameStateReplicator()
-                        if rep and tonumber(rep:GetAttribute("Path")) == mechaAbility.Path
-                            and state and state:GetAttribute("GameStarted") == true
-                            and state:GetAttribute("GameOver") ~= true then
-                            local data = {}
-                            if mechaAbility.Path == 2 then
-                                data = GetEmergencyOrderData(tower)
-                            end
-                            if data then
-                                ActivateSupport(tower, mechaAbility.Name, data)
-                            end
-                        end
-                        task.wait(1)
-                    elseif kind == "DJ" then
-                        ActivateSupport(tower, "Drop The Beat")
-                        task.wait(1)
-                    else
-                        local rep = tower:FindFirstChild("TowerReplicator")
-                        local count, max = CountNecroGraves(rep)
-                        local cooldown = tonumber(rep and rep:GetAttribute("AbilityDebounce")) or 5
-                        if max > 0 and count >= max
-                            and (not lastUsed[tower] or now-lastUsed[tower] >= cooldown) then
-                            if ActivateSupport(tower, "Raise The Dead") then
-                                lastUsed[tower] = os.clock()
-                                task.wait(1)
-                            else
-                                task.wait(0.5)
-                            end
-                        else
-                            task.wait(0.1)
-                        end
-                    end
-                end
-            end
-            TowerAutoRunning[kind] = false
-        end)
-    end
-    function TDS:AutoChain()
-        TowerAutoFlags.Commander = true
-        StartSupportAuto("Commander")
-        return true
-    end
-    function TDS:AutoDJ()
-        TowerAutoFlags.DJ = true
-        StartSupportAuto("DJ")
-        return true
-    end
-    function TDS:AutoNecro()
-        TowerAutoFlags.Necromancer = true
-        StartSupportAuto("Necromancer")
-        return true
-    end
+    -- The main script owns tower automation. Keep old strategy headers compatible
+    -- without starting workers or overriding the user's Automation toggles.
+    TDS.AutomationOwner = "MainScript"
+    function TDS:AutoChain() return true end
+    function TDS:AutoDJ() return true end
+    function TDS:AutoNecro() return true end
 
     local VoteSkipWaves = {}
     local VoteSkipAll = false
@@ -368,6 +80,8 @@ return function(Context)
         self.PlacedTowers = {}
         self.placed_towers = self.PlacedTowers
         self.StackCounts = {}
+        self.AutoMercenaryEnabled = true
+        self.MercenaryPlacement = {Dist = 195, PathName = 1}
 
         table.clear(VoteSkipWaves)
         ClearVIPVoteSkip("ResetIndex cleared request")
@@ -515,20 +229,11 @@ return function(Context)
         return #TDS.PlacedTowers
     end
     
-    if TDS.AutoMercenaryEnabled == nil then
-        TDS.AutoMercenaryEnabled = true
-    end
+    TDS.AutoMercenaryEnabled = true
+    TDS.MercenaryPlacement = {Dist = 195, PathName = 1}
 
     function TDS:SetAutoMercenary(enabled)
-        self.AutoMercenaryEnabled =
-            enabled ~= false
-
-        if self.AutoMercenaryEnabled
-            and self.HasMercenaryBase == true then
-
-            self:Mercenary()
-        end
-
+        self.AutoMercenaryEnabled = enabled ~= false
         return self.AutoMercenaryEnabled
     end
 
@@ -538,30 +243,7 @@ return function(Context)
     end
 
     function TDS:Loadout(...)
-        local requested = {...}
-        for _, towerName in ipairs(requested) do
-            towerName = tostring(towerName)
-
-            if towerName == "Gatling Gun" then
-                local loadAutoGatling =
-                    RuntimeGlobals.LoadAutoGatling
-
-                if type(loadAutoGatling) == "function" then
-                    task.spawn(function()
-                        pcall(
-                            loadAutoGatling
-                        )
-                    end)
-                end
-            elseif towerName == "Necromancer" then
-                TowerAutoFlags.Necromancer = true
-                StartSupportAuto("Necromancer")
-            end
-        end
-
-        return DirectSetLoadout(
-            (table.unpack or unpack)(requested)
-        )
+        return DirectSetLoadout(...)
     end
 
     local function BuildMatchmakingPayload(difficulty)
@@ -1018,11 +700,19 @@ return function(Context)
             ownsRequest = false
         end
 
+        if ownsRequest and started == true and not gameOver then
+            VIPVoteSkipMatch = rep
+        end
+
+        -- Main Auto Skip is an explicit all-wave preference and takes priority.
+        if RuntimeGlobals.ManualAutoSkip == true and started == true and not gameOver then
+            return
+        end
+
         local desired, wave
         if started == false then
             desired = false
         elseif started == true and not gameOver and ownsRequest then
-            VIPVoteSkipMatch = rep
             if VoteSkipAll then
                 desired = true
             else
@@ -1092,7 +782,7 @@ return function(Context)
 
                 local currentWave = GetCurrentWaveNoWait()
 
-                if currentWave and VoteSkipWaves[currentWave] then
+                if RuntimeGlobals.ManualAutoSkip ~= true and currentWave and VoteSkipWaves[currentWave] then
                     if CanNormalVoteSkip() then
                         pcall(function()
                             rf:InvokeServer("Voting", "Skip")
@@ -1453,159 +1143,13 @@ return function(Context)
         )
     end
 
-    local MercenaryAutomationRunning = false
-    local MercenaryAutomationData = {
-        Dist = 195,
-        PathName = 1
-    }
-
+    -- Legacy strategy placement settings are consumed by the main worker.
     function TDS:Mercenary(dist, pathName)
-        MercenaryAutomationData.Dist =
-            tonumber(dist)
-            or MercenaryAutomationData.Dist
-
-        MercenaryAutomationData.PathName =
-            tonumber(pathName)
-            or MercenaryAutomationData.PathName
-
-        if MercenaryAutomationRunning then
-            return true
-        end
-
-        local towerConfig =
-            type(StrategyConfig) == "table"
-            and type(StrategyConfig.Towers) == "table"
-            and type(StrategyConfig.Towers.Automation) == "table"
-            and StrategyConfig.Towers.Automation.Mercenary
-            or nil
-        local towerName = type(towerConfig) == "table" and tostring(towerConfig.Tower or "Mercenary Base") or "Mercenary Base"
-        local abilityName = type(towerConfig) == "table" and tostring(towerConfig.Ability or "Air-Drop") or "Air-Drop"
-        local minUpgrade = type(towerConfig) == "table" and tonumber(towerConfig.MinUpgrade) or 5
-        local interval = type(towerConfig) == "table" and tonumber(towerConfig.Interval) or 0.5
-
-        MercenaryAutomationRunning = true
-
-        task.spawn(function()
-            while IsStrategyRuntimeEnabled()
-                and TDS.AutoMercenaryEnabled ~= false do
-
-                local towersFolder =
-                    workspace:FindFirstChild(
-                        "Towers"
-                    )
-
-                if towersFolder then
-                    for _, towerRep in ipairs(
-                        towersFolder:GetDescendants()
-                    ) do
-                        if towerRep:IsA("Folder")
-                            and towerRep.Name
-                                == "TowerReplicator"
-                            and towerRep:GetAttribute(
-                                "Name"
-                            ) == towerName
-                            and towerRep:GetAttribute(
-                                "OwnerId"
-                            ) == plr.UserId
-                            and (
-                                tonumber(
-                                    towerRep:GetAttribute(
-                                        "Upgrade"
-                                    )
-                                )
-                                or 0
-                            ) >= minUpgrade then
-
-                            pcall(function()
-                                rf:InvokeServer(
-                                    "Troops",
-                                    "Abilities",
-                                    "Activate",
-                                    {
-                                        Troop =
-                                            towerRep.Parent,
-                                        Name =
-                                            abilityName,
-                                        Data = {
-                                            pathName =
-                                                MercenaryAutomationData.PathName,
-                                            directionCFrame =
-                                                CFrame.new(),
-                                            dist =
-                                                MercenaryAutomationData.Dist
-                                        }
-                                    }
-                                )
-                            end)
-
-                            task.wait(interval)
-                        end
-                    end
-                end
-
-                task.wait(interval)
-            end
-
-            MercenaryAutomationRunning = false
-        end)
-
+        local placement = self.MercenaryPlacement
+        placement.Dist = tonumber(dist) or placement.Dist
+        placement.PathName = tonumber(pathName) or placement.PathName
         return true
     end
-
-    local function ReadEquippedSupportTowers()
-        local reps = ReplicatedStorage:FindFirstChild("StateReplicators")
-        if not reps then return nil end
-        for _, rep in ipairs(reps:GetChildren()) do
-            if tonumber(rep:GetAttribute("UserId")) == plr.UserId then
-                local raw = rep:GetAttribute("EquippedTowers")
-                local json = type(raw) == "string" and raw:match("%[.*%]")
-                if not json then return nil end
-                local ok, towers = pcall(HttpService.JSONDecode, HttpService, json)
-                if not ok or type(towers) ~= "table" then return nil end
-                local equipped = {}
-                for _, name in ipairs(towers) do
-                    if type(name) == "string" then equipped[name] = true end
-                end
-                return equipped
-            end
-        end
-        return nil
-    end
-
-    task.spawn(function()
-        while RuntimeGlobals.API1EquippedWatchVersion == watchVersion do
-            local state = GetDirectGameStateReplicator()
-            if state
-                and state:GetAttribute("GameStarted") == true
-                and state:GetAttribute("GameOver") ~= true then
-                local equipped = ReadEquippedSupportTowers()
-                if equipped then
-                    TowerAutoFlags.Commander = equipped.Commander == true
-                    TowerAutoFlags.DJ = equipped["DJ Booth"] == true
-                    TowerAutoFlags.BlissOfFinality = equipped.EvolvedMechaBase == true
-                    TowerAutoFlags.EmergencyOrder = equipped.EvolvedMechaBase == true
-                    TDS.HasMercenaryBase = equipped["Mercenary Base"] == true
-                    if TowerAutoFlags.Commander then StartSupportAuto("Commander") end
-                    if TowerAutoFlags.DJ then StartSupportAuto("DJ") end
-                    if TowerAutoFlags.BlissOfFinality then StartSupportAuto("BlissOfFinality") end
-                    if TowerAutoFlags.EmergencyOrder then StartSupportAuto("EmergencyOrder") end
-                    if TDS.HasMercenaryBase and TDS.AutoMercenaryEnabled ~= false then
-                        TDS:Mercenary()
-                    end
-                else
-                    TowerAutoFlags.EmergencyOrder = false
-                    TowerAutoFlags.BlissOfFinality = false
-                end
-            else
-                TowerAutoFlags.EmergencyOrder = false
-                TowerAutoFlags.BlissOfFinality = false
-                TowerAutoFlags.Commander = false
-                TowerAutoFlags.DJ = false
-                TDS.HasMercenaryBase = false
-            end
-            task.wait(0.5)
-        end
-    end)
 
     function TDS:Ability(index, abilityName, data, loop)
         index =
@@ -1731,9 +1275,6 @@ return function(Context)
     
 
 
-    if HasVIP and game.PlaceId ~= 3260590327 then
-        StartVIPVoteSkip()
-    end
 
     shared.TDSTable = TDS
     shared["TDS_Table"] = TDS
