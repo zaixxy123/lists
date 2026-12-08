@@ -17,6 +17,7 @@ return function(Context)
         warn("[TDS API] Missing TDS table")
         return nil
     end
+    TDS.APIName = "apis/tds.lua"
 
     local plr = Context.plr
     local rf = Context.rf
@@ -531,6 +532,11 @@ return function(Context)
         return self.AutoMercenaryEnabled
     end
 
+    function TDS:AutoMercenary(dist, pathName)
+        self:SetAutoMercenary(true)
+        return self:Mercenary(dist, pathName)
+    end
+
     function TDS:Loadout(...)
         local requested = {...}
         for _, towerName in ipairs(requested) do
@@ -650,11 +656,62 @@ return function(Context)
         }
     end
 
-    function TDS:Mode(difficulty)
+    local Act4PuzzleScheduled = false
+    
+    local function ScheduleAct4Puzzle()
+        if Act4PuzzleScheduled or game.PlaceId == LOBBY_PLACE_ID then
+            return
+        end
+    
+        Act4PuzzleScheduled = true
+        task.spawn(function()
+            local stateReplicators = ReplicatedStorage:WaitForChild("StateReplicators", 30)
+            local state = stateReplicators and stateReplicators:WaitForChild("GameStateReplicator", 30)
+            if not state then
+                warn("[API1] Act4 puzzle: game state not found")
+                return
+            end
+    
+            while state.Parent
+                and state:GetAttribute("GameStarted") ~= true
+                and state:GetAttribute("GameOver") ~= true
+                and TDS.SavedDifficulty == "Act4"
+                and RuntimeGlobals.AutoStrategyEnabled == true do
+                task.wait(0.2)
+            end
+    
+            if not state.Parent or state:GetAttribute("GameStarted") ~= true
+                or state:GetAttribute("GameOver") == true
+                or TDS.SavedDifficulty ~= "Act4"
+                or RuntimeGlobals.AutoStrategyEnabled ~= true then
+                return
+            end
+    
+            local globals = getgenv()
+            if type(globals._MoonPuzzleCleanup) == "function" then return end
+    
+            local ok, err = pcall(function()
+                local source = game:HttpGet(
+                    "https://raw.githubusercontent.com/zaixxy123/lists/refs/heads/main/puzzle.lua"
+                )
+                local chunk, compileError = loadstring(source)
+                if not chunk then error(compileError) end
+                chunk()
+            end)
+    
+            if not ok then
+                warn("[API1] Failed to load Act4 puzzle:", err)
+            end
+        end)
+    end
+    
+        function TDS:Mode(difficulty)
         difficulty =
             tostring(
                 difficulty or ""
             )
+
+        if difficulty == "Hardcore Easy" then difficulty = "Hardcore" end
 
         self.SavedDifficulty =
             difficulty
@@ -663,6 +720,22 @@ return function(Context)
             BuildMatchmakingPayload(
                 difficulty
             )
+
+        if RuntimeGlobals.AutoStrategyEnabled == true then
+            RuntimeGlobals.AutoStrategyMode = difficulty
+            if difficulty == "Act4" then ScheduleAct4Puzzle() end
+            if difficulty == "" then return false end
+            if game.PlaceId ~= 3260590327 then return true end
+            while RuntimeGlobals.AutoStrategyEnabled == true do
+                local ok, result = pcall(function()
+                    return rf:InvokeServer("Multiplayer", "v2:start", table.clone(self.SavedMatchmaking))
+                end)
+                if ok and DirectResponseOK(result) then return true end
+                if game.PlaceId ~= 3260590327 then return true end
+                task.wait(.5)
+            end
+            return false
+        end
 
         if difficulty ~= "Trial" then
             return true
@@ -705,6 +778,22 @@ return function(Context)
     end
 
     function TDS:GameInfo(mapName, modifiers)
+        mapName = tostring(mapName or "")
+        if RuntimeGlobals.AutoStrategyEnabled == true then
+            if self.SavedDifficulty == "Trial" then return true end
+            if game.PlaceId == 3260590327 then return false end
+            local playerGui = plr:FindFirstChild("PlayerGui")
+            if playerGui and not playerGui:WaitForChild("ReactGameIntermission", 30) then return false end
+            if type(Context.SelectAutoStrategyMap) == "function" then
+                local selected, rematching = Context.SelectAutoStrategyMap(mapName, self.SavedMatchmaking)
+                if rematching then
+                    while RuntimeGlobals.AutoStrategyEnabled == true do task.wait(1) end
+                    return false
+                end
+                if not selected then return false end
+                mapName = selected
+            end
+        end
         if type(modifiers) == "table" then
 
             local votes = {}
