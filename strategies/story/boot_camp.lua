@@ -51,15 +51,15 @@ end
 -- Story already provides its own loadout.
 
 local scoutPosition = Vector3.new(
-    43.767669677734375,
-    -18.749990463256836,
-    -11.349769592285156
+    -6.4393215179443359,
+    17.500001907348633,
+    -20.619743347167969
 )
 
 local sniperPosition = Vector3.new(
-    48.01165008544922,
-    -13.720335006713867,
-    14.519698143005371
+    -3.1557579040527344,
+    22.529659271240234,
+    4.9845714569091797
 )
 
 if not waitForDialogText("Start by placing a scout.", 90) then
