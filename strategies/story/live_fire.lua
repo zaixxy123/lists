@@ -54,15 +54,15 @@ local demomanDialog =
     "Boot camp isn’t over yet. Demoman is built for crowds—place him near the bend so every blast hits more than one target."
 
 local demoman1Position = Vector3.new(
-    42.55751037597656,
-    -18.749990463256836,
-    -13.660003662109375
+    -6.1581315994262695,
+    17.500001907348633,
+    -21.33350944519043
 )
 
 local demoman2Position = Vector3.new(
-    46.68422317504883,
-    -18.749990463256836,
-    -14.015838623046875
+    -2.4725604057312012,
+    17.500001907348633,
+    -21.422065734863281
 )
 
 if not waitForDialogText(demomanDialog, 90) then
