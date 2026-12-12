@@ -2,11 +2,11 @@
 -- Story already provides its own loadout.
 -- No dialogue gate is required in the current working route.
 
-TDS:Place("Demoman", 41.563751220703, -18.749990463257, -13.017391204834) -- 1
+TDS:Place("Demoman", -6.4501385688781738, 17.500001907348633, -21.825454711914062) -- 1
 TDS:Upgrade(1)
 TDS:Upgrade(1)
 
-TDS:Place("Demoman", 45.121482849121, -18.749990463257, -12.947578430176) -- 2
+TDS:Place("Demoman", -1.791658878326416, 17.500001907348633, -21.203752517700195) -- 2
 TDS:Upgrade(2)
 
-TDS:Place("Demoman", 43.735195159912, -18.749990463257, -9.6873807907104) -- 3
+TDS:Place("Demoman", 7.2154788970947266, 17.500001907348633, -15.706550598144531) -- 3
