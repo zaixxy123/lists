@@ -2289,6 +2289,40 @@ function TDS:Sell(index)
     )
 end
 
+function TDS:SellAll(reqWave)
+    local targetWave = tonumber(reqWave)
+    if reqWave ~= nil and targetWave == nil then
+        return false
+    end
+
+    local placedTowers = self.PlacedTowers
+
+    task.spawn(function()
+        if targetWave ~= nil and not DirectWaitForWave(targetWave) then
+            return
+        end
+
+        if self.PlacedTowers ~= placedTowers then
+            return
+        end
+
+        -- Snapshot the current towers without shifting strategy indices.
+        local towersCopy = table.clone(placedTowers)
+        for index, tower in ipairs(towersCopy) do
+            if not IsStrategyRuntimeEnabled()
+                or self.PlacedTowers ~= placedTowers then
+                return
+            end
+
+            if tower and tower.Parent and placedTowers[index] == tower then
+                DirectSellTower(index)
+            end
+        end
+    end)
+
+    return true
+end
+
 function TDS:UnlockTimeScale(targetSpeed)
     local playerGui = plr:FindFirstChild("PlayerGui")
     local hotbar = playerGui and playerGui:FindFirstChild("ReactUniversalHotbar")
