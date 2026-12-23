@@ -9,7 +9,6 @@ TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Turret", "Soldier")
 TDS:Mode("Fallen")
 TDS:GameInfo("Construction Crazy")
 
-TDS:Mercenary(170, 1)
 TDS:VoteSkip()
 
 TDS:Place("Soldier", 1.8921220302581787, 0.5050032734870911, -26.247621536254883)
