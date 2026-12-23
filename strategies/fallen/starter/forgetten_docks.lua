@@ -9,7 +9,6 @@ TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Turret", "Soldier")
 TDS:Mode("Fallen")
 TDS:GameInfo("Forgetten Docks")
 
-TDS:Mercenary(170, 1)
 TDS:VoteSkip()
 
 TDS:Place("Soldier", -22.6214542388916, 1.0249868631362915, -11.238807678222656)
