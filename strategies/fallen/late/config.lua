@@ -28,6 +28,6 @@ return {
         ["The Heights"] = "strategies/fallen/late/the_heights.lua",
         ["Retro The Heights"] = "strategies/fallen/late/retro_the_heights.lua",
         ["Forgetten Docks"] = "strategies/fallen/late/forgetten_docks.lua",
-        ["Construction Crazy"] = "https://raw.githubusercontent.com/zaixxy123/lists/refs/heads/main/strategies/fallen/late/construction_crazy.lua"
+        ["Construction Crazy"] = "strategies/fallen/late/construction_crazy.lua"
     }
 }
