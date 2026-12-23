@@ -9,6 +9,7 @@ TDS:Upgrade(1)
 TDS:VoteSkip(5)
 TDS:VoteSkip(6)
 TDS:VoteSkip(7)
+TDS:MedicChain(2)
 
 TDS:Place("Gatling Gun", 408.8110656738281, 54.88662338256836, -133.1854248046875)
 TDS:Upgrade(2)
