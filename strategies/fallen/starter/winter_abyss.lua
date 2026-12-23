@@ -9,7 +9,6 @@ TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Turret", "Soldier")
 TDS:Mode("Fallen")
 TDS:GameInfo("Winter Abyss")
 
-TDS:Mercenary(170, 1)
 TDS:VoteSkip()
 
 TDS:Place("Soldier", -2.6834464073181152, 0.9620877504348755, 45.84326171875)
