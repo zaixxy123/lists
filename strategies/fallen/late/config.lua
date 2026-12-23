@@ -19,15 +19,13 @@ return {
         "The Heights",
         "Retro The Heights",
         "Forgetten Docks",
-        "Winter Abyss",
-        "Construction Crazy"
+        "Winter Abyss"
     },
     Maps = {
         ["Lay By"] = "strategies/fallen/late/lay_by.lua",
         ["Winter Abyss"] = "strategies/fallen/late/winter_abyss.lua",
         ["The Heights"] = "strategies/fallen/late/the_heights.lua",
         ["Retro The Heights"] = "strategies/fallen/late/retro_the_heights.lua",
-        ["Forgetten Docks"] = "strategies/fallen/late/forgetten_docks.lua",
-        ["Construction Crazy"] = "strategies/fallen/late/construction_crazy.lua"
+        ["Forgetten Docks"] = "strategies/fallen/late/forgetten_docks.lua"
     }
 }
