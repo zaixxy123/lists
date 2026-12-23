@@ -1,13 +1,10 @@
-local loadAutoGatling =
-    getgenv().LoadAutoGatling
+local loadAutoGatling = getgenv().LoadAutoGatling
 
 if type(loadAutoGatling) == "function" then
-    task.spawn(
-        loadAutoGatling
-    )
+    task.spawn(loadAutoGatling)
 end
 
-TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Trapper", "DJ Booth")
+TDS:Loadout("Medic", "Gatling Gun", "Mercenary Base", "Trapper", "DJ Booth")
 
 TDS:Mode("Fallen")
 
@@ -22,8 +19,7 @@ TDS:GameInfo("Retro The Heights", {
 
 TDS:VoteSkip(1,28)
 TDS:VoteSkip(33,35)
-TDS:Mercenary(140, 1)
-
+TDS:MedicChain(6)
 
 TDS:Place("Trapper", 2.415404796600342, 1.0625, 10.37039852142334)
 
@@ -48,25 +44,15 @@ TDS:Upgrade(3)
 TDS:Place("Gatling Gun", -12.486294746398926, 1.5625, -31.313247680664062)
 
 TDS:UpgradeTimes(6, 2)
-
-TDS:Place("Hacker", -6.53311014175415, 1.0625, 20.389999389648438)
-
-TDS:UpgradeTimes(7, 3)
-
 TDS:UpgradeTimes(6, 2)
 
 TDS:Place("Mercenary Base", -14.657852172851562, 1.5625, -27.587200164794922)
-
-TDS:UpgradeTimes(8, 6)
-
-TDS:Upgrade(7)
-TDS:Upgrade(7, 2)
+TDS:UpgradeTimes(7, 6)
 
 TDS:UpgradeTimes(6, 2)
 
-
 TDS:Place("Mercenary Base", -10.11735725402832, 1.5625, -27.57114601135254)
-TDS:UpgradeTimes(9, 6)
+TDS:UpgradeTimes(8, 6)
 
 TDS:UpgradeTimes(5, 2)
 TDS:SetOption(5, "Trap", "Bear Traps")
@@ -80,14 +66,23 @@ TDS:SetOption(3, "Trap", "Bear Traps")
 TDS:UpgradeTimes(2, 3)
 TDS:SetOption(2, "Trap", "Bear Traps")
 
-
 TDS:Place("Mercenary Base", -5.605866432189941, 1.5625, -27.562698364257812)
-TDS:UpgradeTimes(10, 6)
+TDS:UpgradeTimes(9, 6)
 
 TDS:Place("DJ Booth", -10.137481689453125, 1.5625, -35.229957580566406)
 
-TDS:UpgradeTimes(11, 2)
-TDS:SetOption(11, "Track", "Red")
-TDS:UpgradeTimes(11, 3)
+TDS:UpgradeTimes(10, 2)
+TDS:SetOption(10, "Track", "Red")
+TDS:UpgradeTimes(10, 3)
 
-TDS:Ability(7, "Hologram Tower", {towerPosition = Vector3.new(-7.935660362243652, 1.5625004768371582, -31.30259132385254), towerToClone = 6}, true)
+TDS:Place("Medic", -8.948934555053711, 1.5625, -31.176544189453125)
+TDS:UpgradeTimes(11, 5)
+
+TDS:Place("Medic", -5.9133429527282715, 1.5625, -31.340206146240234)
+TDS:UpgradeTimes(12, 5)
+
+TDS:Place("Medic", -6.197447299957275, 1.5625, -34.33679962158203)
+TDS:UpgradeTimes(13, 5)
+
+TDS:Place("Medic", -2.8991339206695557, 1.5625, -30.945056915283203)
+TDS:UpgradeTimes(14, 5)
