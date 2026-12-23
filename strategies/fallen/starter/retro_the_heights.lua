@@ -9,7 +9,6 @@ TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Turret", "Soldier")
 TDS:Mode("Fallen")
 TDS:GameInfo("Retro The Heights")
 
-TDS:Mercenary(170, 1)
 TDS:VoteSkip(1,35)
 
 TDS:Place("Soldier", -4.836522579193115, 1.0625, 21.939407348632812)
