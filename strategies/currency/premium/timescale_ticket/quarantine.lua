@@ -17,6 +17,7 @@ TDS:Upgrade(4)
 TDS:VoteSkip(7)
 TDS:WaitForWave(8)
 TDS:VoteSkip(8)
+TDS:MedicChain(5)
 
 TDS:Sell(2)
 TDS:Sell(3)
