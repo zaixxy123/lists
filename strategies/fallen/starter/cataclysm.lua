@@ -9,7 +9,6 @@ TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Turret", "Soldier")
 TDS:Mode("Fallen")
 TDS:GameInfo("Cataclysm")
 
-TDS:Mercenary(170, 1)
 TDS:VoteSkip()
 
 TDS:Place("Soldier", -3.703249454498291, 1.0000081062316895, 28.699129104614258)
