@@ -4,7 +4,7 @@ if type(loadAutoGatling) == "function" then
     task.spawn(loadAutoGatling)
 end
 
-TDS:Loadout("Gatling Gun", "Mercenary Base", "Trapper", "Medic", "None")
+TDS:Loadout("Gatling Gun", "Mercenary Base", "Trapper", "Medic", "DJ Booth")
 
 TDS:Mode("Fallen")
 
@@ -121,8 +121,6 @@ TDS:Upgrade(13)
 TDS:Upgrade(13)
 TDS:SetOption(13, "Trap", "Bear Traps")
 
-TDS:WaitForWave(37)
-
 TDS:Place("Mercenary Base", 3.8294920921325684, 243, 158.58897399902344)
 TDS:Upgrade(14)
 TDS:Upgrade(14)
@@ -144,3 +142,8 @@ TDS:SetOption(15, "Unit 2", "Riot Guard")
 TDS:SetOption(15, "Unit 3", "Riot Guard")
 TDS:Upgrade(15)
 TDS:Upgrade(15)
+
+TDS:Place("DJ Booth", -4.535572052001953, 243, 158.941162109375)
+TDS:UpgradeTimes(16, 3)
+TDS:SetOption(16, "Track", "Red")
+TDS:UpgradeTimes(16, 2)
