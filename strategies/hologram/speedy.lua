@@ -1,6 +1,7 @@
 TDS:Loadout("Trapper", "Gatling Gun", "DJ Booth", "Medic", "Mercenary Base")
 TDS:Mode("Trial")
 TDS:VoteSkip(6,7)
+TDS:MedicChain(3)
 
 TDS:Place("Trapper", -16.703781127929688, 0.999962329864502, 0.2650108337402344)
 TDS:Ready()
