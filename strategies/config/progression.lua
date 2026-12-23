@@ -63,7 +63,7 @@ return {
                 Hidden = "HiddenEnemies",
                 Limitation = "Limitation",
                 Quarantin = "Quarantin",
-                Speedi = "SpeedyEnemi"
+                Speedies = "SpeedyEnemies"
             },
 
             Strategies = {
