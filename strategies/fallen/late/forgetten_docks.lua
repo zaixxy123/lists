@@ -7,7 +7,7 @@ if type(loadAutoGatling) == "function" then
     )
 end
 
-TDS:Loadout("Hacker", "Gatling Gun", "Mercenary Base", "Trapper", "DJ Booth")
+TDS:Loadout("Medic", "Gatling Gun", "Mercenary Base", "Trapper", "DJ Booth")
 
 TDS:Mode("Fallen")
 
@@ -23,6 +23,7 @@ TDS:GameInfo("Forgetten Docks", {
 TDS:VoteSkip(1,28)
 TDS:VoteSkip(33,35)
 TDS:Mercenary(140, 1)
+TDS:MedicChain(6)
 
 
 TDS:Place("Trapper", -21.55740737915039, 1.0249866247177124, -17.385400772094727)
@@ -49,24 +50,17 @@ TDS:Place("Gatling Gun", 20.40777587890625, 1.0249981880187988, -3.7374629974365
 
 TDS:UpgradeTimes(6, 2)
 
-TDS:Place("Hacker", -27.97771453857422, 1.0249890089035034, -24.579654693603516)
-
-TDS:UpgradeTimes(7, 3)
-
 TDS:UpgradeTimes(6, 2)
 
 TDS:Place("Mercenary Base", 29.222963333129883, 1.0249968767166138, -3.6656570434570312)
 
-TDS:UpgradeTimes(8, 6)
-
-TDS:Upgrade(7)
-TDS:Upgrade(7, 2)
+TDS:UpgradeTimes(7, 6)
 
 TDS:UpgradeTimes(6, 2)
 
 TDS:Place("Mercenary Base", 24.71601104736328, 1.0249983072280884, -3.814361572265625)
 
-TDS:UpgradeTimes(9, 6)
+TDS:UpgradeTimes(8, 6)
 
 TDS:UpgradeTimes(5, 2)
 TDS:SetOption(5, "Trap", "Bear Traps")
@@ -81,12 +75,22 @@ TDS:UpgradeTimes(2, 3)
 TDS:SetOption(2, "Trap", "Bear Traps")
 
 TDS:Place("Mercenary Base", 20.144515991210938, 1.024988055229187, 0.5051889419555664)
-TDS:UpgradeTimes(10, 6)
+TDS:UpgradeTimes(9, 6)
 
 TDS:Place("DJ Booth", 23.26963996887207, 1.0249851942062378, 5.808272361755371)
 
-TDS:UpgradeTimes(11, 2)
-TDS:SetOption(11, "Track", "Red")
-TDS:UpgradeTimes(11, 3)
+TDS:UpgradeTimes(10, 2)
+TDS:SetOption(10, "Track", "Red")
+TDS:UpgradeTimes(10, 3)
 
-TDS:Ability(7, "Hologram Tower", {towerPosition = Vector3.new(14.417430877685547, 1.0249861478805542, -0.33910560607910156), towerToClone = 6}, true)
+TDS:Place("Medic", 14.425960540771484, 1.024994969367981, -2.47434139251709)
+TDS:UpgradeTimes(11, 5)
+
+TDS:Place("Medic", 14.220540046691895, 1.0249871015548706, 0.5587100982666016)
+TDS:UpgradeTimes(12, 5)
+
+TDS:Place("Medic", 14.219776153564453, 1.0249956846237183, 3.598710060119629)
+TDS:UpgradeTimes(13, 5)
+
+TDS:Place("Medic", 11.696550369262695, 1.0249862670898438, -1.1357150077819824)
+TDS:UpgradeTimes(14, 5)
