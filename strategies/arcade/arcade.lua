@@ -25,7 +25,7 @@ local Modes = {
     ["Badlands"] = {
         MatchmakingMode = "badlands",
         Strategy = "badlands.lua",
-        Requirements = {"Trapper", "Gatling Gun", "Mercenary Base", "Medic", "Hacker"},
+        Requirements = {"Trapper", "Gatling Gun", "Mercenary Base", "Medic", "DJ Booth"},
     },
 }
 
