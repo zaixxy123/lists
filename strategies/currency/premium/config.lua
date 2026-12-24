@@ -20,7 +20,6 @@ return {
 
         Requirements = {
             RequiredTowers = {
-                "Hacker",
                 "Gatling Gun",
                 "Mercenary Base",
                 "Trapper",
