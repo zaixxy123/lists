@@ -1,9 +1,11 @@
-TDS:Loadout("Trapper", "Gatling Gun", "Mercenary Base", "Medic", "Hacker")
+TDS:Loadout("Trapper", "Gatling Gun", "Mercenary Base", "Medic", "DJ Booth")
 TDS:VoteSkip(30)
-TDS:MedicChain(3,"Hologram")
-TDS:Place("Trapper", 0.55474036931991577, 1.00000226497650146, 7.82412052154541016)
+TDS:MedicChain(3)
+
+TDS:Place("Trapper", -4.592295169830322, 1.0000022649765015, 6.8398542404174805)
 TDS:Ready()
-TDS:Place("Trapper", -4.74730300903320312, 1.00000226497650146, 6.63401985168457031)
+
+TDS:Place("Trapper", 0.22250331938266754, 1.0000022649765015, 7.877109527587891)
 TDS:UpgradeTimes(1, 2)
 TDS:SetTarget(1, "Strongest")
 TDS:SetOption(1, "Trap", "Landmine")
@@ -13,52 +15,59 @@ TDS:WaitForWave(7)
 TDS:Sell(1)
 TDS:Sell(2)
 
-TDS:Place("Gatling Gun", -2.30138278007507324, 1.00000226497650146, 38.18355941772460938)
+TDS:Place("Gatling Gun", -2.706477642059326, 1.0000022649765015, 38.57466125488281)
 TDS:UpgradeTimes(3, 4)
 
-TDS:Place("Mercenary Base", 2.31282734870910645, 1.00000226497650146, 38.41970062255859375)
-TDS:UpgradeTimes(4, 3)
-
-TDS:Place("Hacker", -10.92862606048583984, 0.99998652935028076, -15.21189117431640625)
-TDS:Place("Hacker", 5.77876281738281250, 1.00000226497650146, -5.32815170288085938)
-TDS:UpgradeTimes(5, 3)
-TDS:UpgradeTimes(6, 3)
-TDS:Place("Trapper", -21.80592155456542969, 0.99998652935028076, -14.59713554382324219)
-TDS:Place("Trapper", -10.48196315765380859, 0.99998652935028076, -7.38997364044189453)
-TDS:Place("Trapper", 27.49793815612792969, 1.00000226497650146, -6.61176872253417969)
-
-TDS:UpgradeTimes(7, 4)
-TDS:SetOption(7, "Trap", "Bear Traps")
-TDS:UpgradeTimes(8, 4)
-TDS:SetOption(8, "Trap", "Bear Traps")
-TDS:UpgradeTimes(9, 4)
-TDS:SetOption(9, "Trap", "Bear Traps")
-TDS:UpgradeTimes(3, 2)
-
+TDS:Place("Mercenary Base", 1.5543296337127686, 1.0000022649765015, 38.242469787597656)
+TDS:UpgradeTimes(4, 4)
+TDS:SetOption(4, "Unit 1", "Riot Guard")
+TDS:SetOption(4, "Unit 2", "Riot Guard")
+TDS:SetOption(4, "Unit 3", "Riot Guard")
 TDS:UpgradeTimes(4, 2)
 
-TDS:Place("Mercenary Base", 2.17644929885864258, 1.00000226497650146, 33.39645385742187500)
-TDS:UpgradeTimes(10, 6)
+TDS:Place("Trapper", -25.942947387695312, 0.9999865293502808, -8.077526092529297)
+TDS:Place("Trapper", -8.060133934020996, 0.9999865293502808, -8.210480690002441)
+TDS:Place("Trapper", 29.858821868896484, 1.0000022649765015, -7.647966384887695)
 
-TDS:Place("Mercenary Base", -7.33789253234863281, 1.00000226497650146, 38.00882720947265625)
-TDS:UpgradeTimes(11, 6)
+TDS:UpgradeTimes(5, 4)
+TDS:SetOption(5, "Trap", "Bear Traps")
+TDS:UpgradeTimes(6, 4)
+TDS:SetOption(6, "Trap", "Bear Traps")
+TDS:UpgradeTimes(7, 4)
+TDS:SetOption(7, "Trap", "Bear Traps")
 
-TDS:Upgrade(5)
-TDS:Upgrade(5, 2)
+TDS:UpgradeTimes(3, 2)
 
-TDS:Ability(5, "Hologram Tower", {
-    towerPosition = Vector3.new(-12.22148323059082, 1.0000022649765015, 32.417819976806641),
-    towerToClone = 3
-}, true)
+TDS:Place("Mercenary Base", -20.153987884521484, 1.0000022649765015, 14.49245834350586)
+TDS:UpgradeTimes(8, 4)
+TDS:SetOption(8, "Unit 1", "Riot Guard")
+TDS:SetOption(8, "Unit 2", "Riot Guard")
+TDS:SetOption(8, "Unit 3", "Riot Guard")
+TDS:UpgradeTimes(8, 2)
 
-TDS:Place("Medic", -6.03413534164428711, 1.00000226497650146, 34.38779449462890625)
+TDS:Place("Mercenary Base", 13.221744537353516, 1.0000022649765015, 17.203174591064453)
+TDS:UpgradeTimes(9, 4)
+TDS:SetOption(9, "Unit 1", "Riot Guard")
+TDS:SetOption(9, "Unit 2", "Riot Guard")
+TDS:SetOption(9, "Unit 3", "Riot Guard")
+TDS:UpgradeTimes(9, 2)
+
+TDS:Place("DJ Booth", 6.835410118103027, 1.0000022649765015, 37.55125427246094)
+TDS:UpgradeTimes(10, 3)
+TDS:SetOption(10, "Track", "Red")
+TDS:UpgradeTimes(10, 2)
+
+TDS:Place("Medic", -6.315278053283691, 1.0000022649765015, 38.18436050415039)
+TDS:UpgradeTimes(11, 5)
+
+TDS:Place("Medic", -8.719656944274902, 1.0000022649765015, 35.67862319946289)
 TDS:UpgradeTimes(12, 5)
 
-TDS:Place("Medic", 6.10905885696411133, 1.00000226497650146, 38.54028320312500000)
+TDS:Place("Medic", -9.317970275878906, 1.0000022649765015, 38.65916442871094)
 TDS:UpgradeTimes(13, 5)
 
-TDS:Place("Medic", -11.18483829498291016, 1.00000226497650146, 38.32512664794921875)
+TDS:Place("Medic", -11.600037574768066, 1.0000022649765015, 36.65073776245117)
 TDS:UpgradeTimes(14, 5)
-
-TDS:Place("Medic", 6.13128948211669922, 1.00000226497650146, 35.28688430786132812)
-TDS:UpgradeTimes(15, 5)
+TDS:Place("Trapper", -5.016779899597168, 0.99998652935028076, -0.47587031126022339)
+TDS:UpgradeTimes(15, 4)
+TDS:SetOption(15, "Trap", "Bear Traps")
