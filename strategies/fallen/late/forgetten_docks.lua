@@ -22,7 +22,6 @@ TDS:GameInfo("Forgetten Docks", {
 
 TDS:VoteSkip(1,28)
 TDS:VoteSkip(33,35)
-TDS:Mercenary(140, 1)
 TDS:MedicChain(6)
 
 
