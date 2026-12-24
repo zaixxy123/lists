@@ -44,11 +44,9 @@ return {
 
         RequiredTowers = {
             "Gatling Gun",
-            "Hacker",
             "Trapper",
             "DJ Booth",
             "Militant",
-            "Military Base",
             "Mercenary Base",
             "Medic"
         }
