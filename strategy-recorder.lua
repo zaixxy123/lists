@@ -658,6 +658,33 @@ return function(ctx)
         end
     end
 
+    -- Some events expose their night only in the matchmaking queue.
+    local function getQueueNight(eventMode, difficulty)
+        local client = replicated_storage:FindFirstChild("Client")
+        local interfaces = client and client:FindFirstChild("Interfaces")
+        local lobby = interfaces and interfaces:FindFirstChild("Lobby")
+        local components = lobby and lobby:FindFirstChild("Components")
+        local folder = components and components:FindFirstChild("NewMatchmaking")
+        local module = folder and folder:FindFirstChild("MatchmakingModel")
+        if not module then return nil end
+
+        local ok, model = pcall(require, module)
+        if not ok or type(model) ~= "table" or type(model.MODE_GROUPS) ~= "table" then return nil end
+        local found, night = false, nil
+        for _, group in pairs(model.MODE_GROUPS) do
+            for _, entry in ipairs(group) do
+                local queue = entry.queue or {}
+                if (queue.mode or ""):lower() == eventMode:lower()
+                    and (queue.difficulty or ""):lower() == (difficulty or ""):lower() then
+                    local candidate = tonumber(queue.night)
+                    if found and candidate ~= night then return nil end
+                    found, night = true, candidate
+                end
+            end
+        end
+        return night
+    end
+
     local function read_match_settings()
         local settings = {}
         local state = replicated_storage:FindFirstChild("State")
@@ -693,6 +720,7 @@ return function(ctx)
             local number = tonumber(night and night.Value)
                 or tonumber(state and state:GetAttribute("Night"))
                 or tonumber(game_state_replicator and game_state_replicator:GetAttribute("Night"))
+                or getQueueNight(modeName, settings.mode)
             if number and number >= 1 and number % 1 == 0 then
                 settings.night = number
             end
