@@ -246,9 +246,16 @@ return function(Context)
         return DirectSetLoadout(...)
     end
 
-    local function BuildMatchmakingPayload(difficulty)
+    local function BuildMatchmakingPayload(difficulty, eventDifficulty, night)
         difficulty = tostring(difficulty or "")
         local cleanQuery = string.lower(difficulty):gsub("%s+", ""):gsub("[%-_]", "")
+        local explicitMode = eventDifficulty ~= nil or night ~= nil
+        if explicitMode then
+            if cleanQuery == "" or type(eventDifficulty) ~= "string" then return nil end
+            if night ~= nil and (type(night) ~= "number" or night < 1 or night % 1 ~= 0) then
+                return nil
+            end
+        end
 
         local mmFolder = ReplicatedStorage:FindFirstChild("Client")
             and ReplicatedStorage.Client:FindFirstChild("Interfaces")
@@ -257,6 +264,14 @@ return function(Context)
             and ReplicatedStorage.Client.Interfaces.Lobby.Components:FindFirstChild("NewMatchmaking")
 
         if not mmFolder then
+            if explicitMode then
+                return {
+                    count = 1,
+                    mode = difficulty:lower(),
+                    difficulty = eventDifficulty ~= "" and eventDifficulty or nil,
+                    night = night,
+                }
+            end
             return { count = 1, mode = "survival", difficulty = difficulty ~= "" and difficulty or nil }
         end
 
@@ -290,6 +305,28 @@ return function(Context)
                     }
                 })
             end
+        end
+
+        -- Explicit event strategies must never fall through to a different mode.
+        if explicitMode then
+            local match
+            for _, entry in ipairs(allEntries) do
+                local q = entry.queue or {}
+                if (q.mode or ""):lower() == difficulty:lower()
+                    and (q.difficulty or ""):lower() == eventDifficulty:lower()
+                    and (night == nil or tonumber(q.night) == night) then
+                    if match and match.night ~= q.night then
+                        warn("[TDS API] Multiple nights match this event. Specify the night in TDS:Mode.")
+                        return nil
+                    end
+                    match = q
+                end
+            end
+            if not match then
+                warn("[TDS API] No matching event queue for " .. difficulty)
+                return nil
+            end
+            return { count = 1, mode = match.mode, difficulty = match.difficulty, night = match.night }
         end
 
         -- 3. Exact & Normalized Match
@@ -387,7 +424,7 @@ return function(Context)
         end)
     end
     
-        function TDS:Mode(difficulty)
+    function TDS:Mode(difficulty, eventDifficulty, night)
         difficulty =
             tostring(
                 difficulty or ""
@@ -400,8 +437,9 @@ return function(Context)
 
         self.SavedMatchmaking =
             BuildMatchmakingPayload(
-                difficulty
+                difficulty, eventDifficulty, night
             )
+        if not self.SavedMatchmaking then return false end
 
         if RuntimeGlobals.AutoStrategyEnabled == true then
             RuntimeGlobals.AutoStrategyMode = difficulty

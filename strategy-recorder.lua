@@ -661,30 +661,46 @@ return function(ctx)
     local function read_match_settings()
         local settings = {}
         local state = replicated_storage:FindFirstChild("State")
+        local replicators = replicated_storage:FindFirstChild("StateReplicators")
+        local game_state_replicator = replicators and replicators:FindFirstChild("GameStateReplicator")
         local difficulty = state and state:FindFirstChild("Difficulty")
         local map = state and state:FindFirstChild("Map")
         local mode = state and state:FindFirstChild("Mode")
+        local modeName = mode and mode.Value
+        if (not modeName or modeName == "" or modeName == "Unknown") and game_state_replicator then
+            modeName = game_state_replicator:GetAttribute("GameMode")
+        end
         if map and type(map.Value) == "string" and map.Value:find("%S") and map.Value ~= "Unknown" then
             settings.map = map.Value
         end
         if difficulty and type(difficulty.Value) == "string" and difficulty.Value:find("%S") then
             settings.mode = difficulty.Value
         end
-        if mode and mode.Value == "Hardcore" and settings.mode then
+        if modeName == "Hardcore" and settings.mode then
             settings.mode = settings.mode == "Hard" and "Voidcore" or "Hardcore"
-        elseif mode and mode.Value == "DuckEvent" then
+        elseif modeName == "DuckEvent" then
             if settings.mode == "Easy" then
                 settings.mode = "DuckyEasy"
             elseif settings.mode == "Hard" then
                 settings.mode = "DuckyHard"
             end
+        elseif type(modeName) == "string" and modeName ~= "" and modeName ~= "Unknown"
+            and modeName ~= "Survival" and modeName ~= "Special" and modeName ~= "Hardcore"
+            and modeName ~= "Trial" and modeName ~= "Trials" and settings.mode ~= "Trial" then
+            -- Event names and difficulty are separate fields, even when both events offer Hard.
+            settings.eventMode = modeName
+            local night = state and state:FindFirstChild("Night")
+            local number = tonumber(night and night.Value)
+                or tonumber(state and state:GetAttribute("Night"))
+                or tonumber(game_state_replicator and game_state_replicator:GetAttribute("Night"))
+            if number and number >= 1 and number % 1 == 0 then
+                settings.night = number
+            end
         end
-        settings.omitGameInfo = settings.mode == "Trial" or (mode and (mode.Value == "Special" or mode.Value == "DuckEvent"))
+        settings.omitGameInfo = settings.mode == "Trial" or modeName == "Special" or modeName == "DuckEvent"
 
-        local replicators = replicated_storage:FindFirstChild("StateReplicators")
         if not replicators then return settings end
 
-        local game_state_replicator = replicators:FindFirstChild("GameStateReplicator")
         settings.started = game_state_replicator and game_state_replicator:GetAttribute("GameStarted") == true
         for _, replicator in ipairs(replicators:GetChildren()) do
             if replicator.Name == "PlayerReplicator" and replicator:GetAttribute("UserId") == local_player.UserId then
@@ -718,9 +734,16 @@ return function(ctx)
 
     local function format_match_header(settings)
         local loadout = settings.loadout or {}
-        local header = string.format("TDS:Loadout(%q, %q, %q, %q, %q)\nTDS:Mode(%q)\n",
+        local header = string.format("TDS:Loadout(%q, %q, %q, %q, %q)\n",
             loadout[1] or "None", loadout[2] or "None", loadout[3] or "None",
-            loadout[4] or "None", loadout[5] or "None", settings.mode or "Unknown")
+            loadout[4] or "None", loadout[5] or "None")
+        if settings.eventMode then
+            local args = string.format("%q, %q", settings.eventMode, settings.mode or "")
+            if settings.night then args ..= ", " .. tostring(settings.night) end
+            header ..= "TDS:Mode(" .. args .. ")\n"
+        else
+            header ..= string.format("TDS:Mode(%q)\n", settings.mode or "Unknown")
+        end
         if settings.map and not settings.omitGameInfo then
             header ..= string.format("TDS:GameInfo(%q, {%s})\n", settings.map, settings.modifiers or "")
         end
@@ -838,6 +861,10 @@ return function(ctx)
                 local match_locked, loadout_locked, modifiers_locked = false, false, false
                 local function refresh_settings()
                     local latest = read_match_settings()
+                    if latest.eventMode and (not match_locked or latest.eventMode == settings.eventMode) then
+                        settings.eventMode = latest.eventMode
+                        settings.night = latest.night or settings.night
+                    end
                     if not match_locked then
                         settings.map = latest.map or settings.map
                         settings.mode = latest.mode or settings.mode
