@@ -224,11 +224,29 @@ end
 local PathfindingService = game:GetService("PathfindingService")
 local pickupsRunning = false
 
-local PathfindingService = game:GetService("PathfindingService")
-local pickupsRunning = false
+-- The game supplies the current drops in workspace.Pickups.
+local function GetPickupPart(item)
+    if item:IsA("BasePart") then
+        return item
+    end
+    if item:IsA("Model") then
+        return item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart", true)
+    end
+    return nil
+end
 
-local function IsVoidCharm(obj)
-    return math.abs(obj.Position.Y) > 999999
+local function GetNearestPickup(folder, root, attempted)
+    local nearest, distance = nil, math.huge
+    for _, item in ipairs(folder:GetChildren()) do
+        local part = item.Parent == folder and GetPickupPart(item)
+        if part and part.Parent and math.abs(part.Position.Y) < 999999 and not attempted[part] then
+            local d = (root.Position - part.Position).Magnitude
+            if d < distance then
+                nearest, distance = part, d
+            end
+        end
+    end
+    return nearest
 end
 
 local function GetRoot()
@@ -240,107 +258,76 @@ function AutoCollect.IsPickupsRunning()
     return pickupsRunning
 end
 
+local function WalkToPickup(root, folder, part, target)
+    local humanoid = root.Parent:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    local function MoveDirect(pos)
+        local deadline = os.clock() + 2
+        while Globals.AutoPickups and Globals.PickupMethod ~= "Instant"
+            and root.Parent and part:IsDescendantOf(folder) and os.clock() < deadline do
+            humanoid:MoveTo(pos)
+            if (root.Position - pos).Magnitude < 4 then return true end
+            task.wait(0.1)
+        end
+        return false
+    end
+
+    local path = PathfindingService:CreatePath({
+        AgentRadius = 2,
+        AgentHeight = 6,
+        AgentCanJump = true,
+        AgentJumpHeight = 7,
+        AgentMaxSlope = 45
+    })
+    local ok = pcall(function()
+        path:ComputeAsync(root.Position, target)
+    end)
+    if ok and path.Status == Enum.PathStatus.Success then
+        for _, waypoint in ipairs(path:GetWaypoints()) do
+            if waypoint.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
+            if not MoveDirect(waypoint.Position) then return end
+        end
+    end
+    MoveDirect(target)
+end
+
+local function CollectNearest(attempted)
+    local folder = workspace:FindFirstChild("Pickups")
+    local root = GetRoot()
+    if not folder or not root then return end
+    local part = GetNearestPickup(folder, root, attempted)
+    if not part then
+        -- Retry persistent drops only after every current pickup has had a turn.
+        table.clear(attempted)
+        return
+    end
+    if not part:IsDescendantOf(folder) then return end
+
+    attempted[part] = true
+    local target = part.Position + Vector3.new(0, 3, 0)
+    if Globals.PickupMethod == "Instant" then
+        root.CFrame = CFrame.new(target) * root.CFrame.Rotation
+    else
+        WalkToPickup(root, folder, part, target)
+    end
+    -- Give the game time to remove the drop, then rescan the live folder.
+    task.wait(0.5)
+end
+
 function AutoCollect.StartPickups()
     if pickupsRunning or not Globals.AutoPickups then return end
     pickupsRunning = true
-
     task.spawn(function()
+        local attempted = setmetatable({}, { __mode = "k" })
         while Globals.AutoPickups do
-            local folder = workspace:FindFirstChild("Pickups")
-            local hrp = GetRoot()
-
-            if folder and hrp then
-                local char = hrp.Parent
-                local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-                local function MoveToPos(TargetPos)
-                    if not humanoid then
-                        return false
-                    end
-                    local function MoveDirect(pos)
-                        humanoid:MoveTo(pos)
-                        local StartT = os.clock()
-                        while os.clock() - StartT < 2 do
-                            if not Globals.AutoPickups then
-                                return false
-                            end
-                            if (hrp.Position - pos).Magnitude < 4 then
-                                return true
-                            end
-                            task.wait(0.1)
-                        end
-                        return (hrp.Position - pos).Magnitude < 4
-                    end
-                    local path = PathfindingService:CreatePath({
-                        AgentRadius = 2,
-                        AgentHeight = 6,
-                        AgentCanJump = true,
-                        AgentJumpHeight = 7,
-                        AgentMaxSlope = 45
-                    })
-                    local ok = pcall(function()
-                        path:ComputeAsync(hrp.Position, TargetPos)
-                    end)
-                    if ok and path.Status == Enum.PathStatus.Success then
-                        local waypoints = path:GetWaypoints()
-                        local BlockedConn = nil
-                        BlockedConn = path.Blocked:Connect(function()
-                            if BlockedConn then
-                                BlockedConn:Disconnect()
-                            end
-                            if Globals.AutoPickups then
-                                task.spawn(function()
-                                    MoveToPos(TargetPos)
-                                end)
-                            end
-                        end)
-                        for _, wp in ipairs(waypoints) do
-                            if not Globals.AutoPickups then
-                                if BlockedConn then
-                                    BlockedConn:Disconnect()
-                                end
-                                return false
-                            end
-                            if wp.Action == Enum.PathWaypointAction.Jump then
-                                humanoid.Jump = true
-                            end
-                            if not MoveDirect(wp.Position) then
-                                if BlockedConn then
-                                    BlockedConn:Disconnect()
-                                end
-                                return false
-                            end
-                        end
-                        if BlockedConn then
-                            BlockedConn:Disconnect()
-                        end
-                        return true
-                    end
-                    return MoveDirect(TargetPos)
-                end
-
-                for _, item in ipairs(folder:GetChildren()) do
-                    if not Globals.AutoPickups then break end
-
-                    if item:IsA("MeshPart") and (item.Name == "Bunz" or item.Name == "Lorebook" or item.Name == "SnowCharm" or item.Name == "Fragment") then
-                        if not IsVoidCharm(item) then
-                            if Globals.PickupMethod == "Instant" then
-                                hrp.CFrame = item.CFrame * CFrame.new(0, 3, 0)
-                                task.wait(0.2)
-                                task.wait(0.3)
-                            else
-                                local TargetPos = item.Position + Vector3.new(0, 3, 0)
-                                MoveToPos(TargetPos)
-                                task.wait(0.2)
-                                task.wait(0.3)
-                            end
-                        end
-                    end
-                end
+            local ok, err = pcall(CollectNearest, attempted)
+            if not ok then
+                warn("[Auto Collect] Pickup failed:", err)
+                task.wait(1)
             end
-
-            task.wait(1)
+            task.wait(0.2)
         end
-
         pickupsRunning = false
     end)
     return true
@@ -348,4 +335,3 @@ end
 
 
 return AutoCollect
-
