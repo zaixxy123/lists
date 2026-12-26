@@ -258,20 +258,9 @@ function AutoCollect.IsPickupsRunning()
     return pickupsRunning
 end
 
-local function WalkToPickup(root, folder, part, target)
+local function WalkToPickup(root, folder, part)
     local humanoid = root.Parent:FindFirstChildOfClass("Humanoid")
     if not humanoid then return end
-
-    local function MoveDirect(pos)
-        local deadline = os.clock() + 2
-        while Globals.AutoPickups and Globals.PickupMethod ~= "Instant"
-            and root.Parent and part:IsDescendantOf(folder) and os.clock() < deadline do
-            humanoid:MoveTo(pos)
-            if (root.Position - pos).Magnitude < 4 then return true end
-            task.wait(0.1)
-        end
-        return false
-    end
 
     local path = PathfindingService:CreatePath({
         AgentRadius = 2,
@@ -281,15 +270,46 @@ local function WalkToPickup(root, folder, part, target)
         AgentMaxSlope = 45
     })
     local ok = pcall(function()
-        path:ComputeAsync(root.Position, target)
+        path:ComputeAsync(root.Position, part.Position)
     end)
-    if ok and path.Status == Enum.PathStatus.Success then
-        for _, waypoint in ipairs(path:GetWaypoints()) do
-            if waypoint.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
-            if not MoveDirect(waypoint.Position) then return end
+    local waypoints = ok and path.Status == Enum.PathStatus.Success and path:GetWaypoints() or {}
+    local index = 1
+    local deadline = os.clock() + 2
+    local moving = true
+    local step = "AutoCollectPickupMovement"
+    -- Apply movement after the default controller has processed this frame's input.
+    RunService:BindToRenderStep(step, Enum.RenderPriority.Input.Value + 1, function()
+        if not moving or not Globals.AutoPickups or Globals.PickupMethod == "Instant"
+            or not root.Parent or humanoid.Health <= 0 or not part:IsDescendantOf(folder)
+            or math.abs(part.Position.Y) >= 999999
+            or os.clock() >= deadline then
+            moving = false
+            return
         end
+
+        local waypoint = waypoints[index]
+        local position = waypoint and waypoint.Position or part.Position
+        local delta = position - root.Position
+        local horizontal = Vector3.new(delta.X, 0, delta.Z)
+        if horizontal.Magnitude < 1 then
+            if not waypoint then
+                moving = false
+                return
+            end
+            index += 1
+            deadline = os.clock() + 2
+            return
+        end
+        if waypoint and waypoint.Action == Enum.PathWaypointAction.Jump and humanoid.FloorMaterial ~= Enum.Material.Air then
+            humanoid.Jump = true
+        end
+        Player:Move(horizontal.Unit, false)
+    end)
+    while moving and os.clock() < deadline do
+        RunService.Heartbeat:Wait()
     end
-    MoveDirect(target)
+    RunService:UnbindFromRenderStep(step)
+    if root.Parent then Player:Move(Vector3.zero, false) end
 end
 
 local function CollectNearest(attempted)
@@ -305,11 +325,11 @@ local function CollectNearest(attempted)
     if not part:IsDescendantOf(folder) then return end
 
     attempted[part] = true
-    local target = part.Position + Vector3.new(0, 3, 0)
     if Globals.PickupMethod == "Instant" then
+        local target = part.Position + Vector3.new(0, 3, 0)
         root.CFrame = CFrame.new(target) * root.CFrame.Rotation
     else
-        WalkToPickup(root, folder, part, target)
+        WalkToPickup(root, folder, part)
     end
     -- Give the game time to remove the drop, then rescan the live folder.
     task.wait(0.5)
