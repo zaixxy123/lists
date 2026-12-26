@@ -682,22 +682,62 @@ return function(Context)
         return tonumber(tostring(value.Text):match("(%d+)"))
     end
 
-    local function GetNormalVoteButton()
+    local function GetNormalVoteButton(visibleOnly)
         local playerGui = plr:FindFirstChild("PlayerGui")
         local voteGui = playerGui and playerGui:FindFirstChild("ReactOverridesVote")
         local frameObject = voteGui and voteGui:FindFirstChild("Frame")
         local votes = frameObject and frameObject:FindFirstChild("votes")
+        local button = votes and votes:FindFirstChild("vote")
 
-        return votes and votes:FindFirstChild("vote")
+        if visibleOnly and not (button and voteGui.Enabled and frameObject.Visible and votes.Visible and button.Visible) then
+            return nil
+        end
+        return button
+    end
+
+    local function GetVoteReplicator()
+        local stateReplicators = ReplicatedStorage:FindFirstChild("StateReplicators")
+        return stateReplicators and stateReplicators:FindFirstChild("VoteReplicator")
+    end
+
+    local function IsCutsceneSkipVoteActive()
+        local vote = GetVoteReplicator()
+        if vote and vote:GetAttribute("Enabled") == true then
+            local title = tostring(vote:GetAttribute("Title") or ""):lower()
+            if title ~= "" then
+                return title:find("skip cutscene", 1, true) ~= nil
+            end
+        end
+        local button = GetNormalVoteButton(true)
+        local prompt = button and button:FindFirstChild("prompt")
+        return prompt and prompt.Visible and (prompt:IsA("TextLabel") or prompt:IsA("TextButton"))
+            and prompt.Text:lower():find("skip cutscene", 1, true) ~= nil
+    end
+
+    -- Share the worker version with apis2 so only the latest API votes.
+    RuntimeGlobals.TDSCutsceneSkipVersion = (tonumber(RuntimeGlobals.TDSCutsceneSkipVersion) or 0) + 1
+    local cutsceneSkipVersion = RuntimeGlobals.TDSCutsceneSkipVersion
+    if game.PlaceId ~= 3260590327 then
+        task.spawn(function()
+            local nextVoteAt = 0
+            while RuntimeGlobals.TDSCutsceneSkipVersion == cutsceneSkipVersion do
+                if IsCutsceneSkipVoteActive() then
+                    if os.clock() >= nextVoteAt then
+                        nextVoteAt = os.clock() + 2
+                        pcall(function()
+                            rf:InvokeServer("Voting", "Skip")
+                        end)
+                    end
+                else
+                    nextVoteAt = 0
+                end
+                task.wait(0.2)
+            end
+        end)
     end
 
     local function CanNormalVoteSkip()
-        local stateReplicators =
-            ReplicatedStorage:FindFirstChild("StateReplicators")
-
-        local voteReplicator =
-            stateReplicators
-            and stateReplicators:FindFirstChild("VoteReplicator")
+        local voteReplicator = GetVoteReplicator()
 
         if voteReplicator
             and voteReplicator:GetAttribute("Enabled") == true
